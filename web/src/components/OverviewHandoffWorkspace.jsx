@@ -73,6 +73,7 @@ export default function OverviewHandoffWorkspace({ book, apiVersion, onNotice, o
 
   async function launch(action, questionIndex) {
     if (busy || run) return;
+    if (action === "expand" && !window.confirm("此操作审稿通过后会直接归档。若要先看正文，请取消并返回创作页。继续吗？")) return;
     setBusy(true); setError("");
     try {
       if (action === "prepare" && data?.plan_stale && text !== data.overview) {
@@ -165,7 +166,7 @@ export default function OverviewHandoffWorkspace({ book, apiVersion, onNotice, o
     <StoryDiagnostics data={data?.diagnostics} />
     {(busy || run || data?.status === "pending" || data?.progress || data?.change_summary || data?.result_summary || data?.last_report) && <article className="panel human-guide" aria-label="总览接力进度与对比">
       <div role="status" aria-live="polite"><strong>{busy ? "正在保存或提交任务，请稍候……" : run || data?.status === "expanding" ? (data?.progress?.stage || (run?.action === "ask" ? "作者正在回答……" : run?.action === "prepare" ? "正在生成总览……" : "正在启动扩写与剧情同步……")) : data?.status === "pending" ? (data?.progress?.stage?.includes("失败") ? data.progress.stage : pendingStatus) : data?.status === "archived" ? `第 ${chapter} 章已归档` : `第 ${chapter} 章尚未生成写前总览`}</strong>
-      {data?.status === "pending" && !run && <p>当前停在写前总览确认阶段。审阅总览后，点击下方“保存总览并扩写”才会开始生成第 {chapter} 章正文。</p>}
+      {data?.status === "pending" && !run && <p>当前停在写前总览确认阶段。审阅总览后，点击下方“扩写并自动归档”才会开始生成第 {chapter} 章正文。</p>}
       {(run || data?.status === "expanding") && <p>任务运行中，进度每 3 秒更新。当前阶段可能需要几分钟，请勿重复提交。</p>}</div>
       <details><summary>查看原文差异</summary><ChangeSummary summary={data?.change_summary || data?.last_report?.change_summary} /></details>
       <ChangeSummary summary={data?.plan_change_summary || data?.last_report?.plan_change_summary} title="本章规划同步前后对比" note="这是实际写入章节规划的变化。" />
@@ -185,10 +186,10 @@ export default function OverviewHandoffWorkspace({ book, apiVersion, onNotice, o
             <p style={{whiteSpace:"pre-wrap"}}>{draftBeforeRefresh.text}</p></details>}
         {(data.term_note || (book.id === "night-floor" && text.includes("原表"))) && <div className="overview-term-note"><strong>这里的“原表”是什么？</strong><p>{data.term_note || "街道手里的二零二旧登记表：二零二一栏写着‘已退出’，但刘桂芳仍实际居住。街道已暂停按空户处理，原表还没改；旧凭据号与郭冬梅母亲的收条末四位相同，错记原因仍未查清。"}</p></div>}
         <textarea ref={editorRef} aria-label="写前总览" value={text} disabled={data.status !== "pending" || !!run} onChange={(event) => setText(event.target.value)} />
-        <div className="human-actions"><button className="button primary" disabled={busy || !!run || apiVersion < 15 || data.status !== "pending" || data.plan_stale} onClick={save}>保存总览</button><button className="button ghost" disabled={busy || !!run || apiVersion < 15 || data.status !== "pending" || data.plan_stale} onClick={() => launch("expand")}>保存总览并扩写</button><button className="button ghost" disabled={!!run} onClick={load}>重新载入</button></div>
+        <div className="human-actions"><button className="button primary" disabled={busy || !!run || apiVersion < 15 || data.status !== "pending" || data.plan_stale} onClick={save}>保存总览</button><button className="button ghost" disabled={busy || !!run || apiVersion < 15 || data.status !== "pending" || data.plan_stale} onClick={() => launch("expand")}>扩写并自动归档</button><button className="button ghost" disabled={!!run} onClick={load}>重新载入</button></div>
         <p className="feedback">扩写前会同步本章规划与人物线；归档后按最终正文更新后续接力，后续旧规划将备份并重新生成。</p>
-        {dirty && <p className="feedback">有未保存修改，点击保存总览并扩写会自动保存后直接扩写。</p>}
-        {data.status === "expanding" && <p className="feedback">已交给 AI 扩写。若任务已停止或失败，可用保存的总览重试。<button className="button ghost" disabled={busy || !!run} onClick={() => launch("expand")}>重试扩写</button></p>}
+        {dirty && <p className="feedback">有未保存修改，点击扩写并自动归档会自动保存后直接扩写。</p>}
+        {data.status === "expanding" && <p className="feedback">已交给 AI 扩写。若任务已停止或失败，可用保存的总览重试。<button className="button ghost" disabled={busy || !!run} onClick={() => launch("expand")}>重试扩写并自动归档</button></p>}
         {data.status === "archived" && <p className="feedback">本章已按确认的总览完成归档，后续接力已按最终正文更新。</p>}
       </article>
       {(data.status === "pending" || exchanges.length > 0 || pendingQuestion) && <article className="panel human-guide"><h2>与作者讨论</h2><p>指出逻辑、人物动机或场景安排的问题。提问时会自动保存当前总览；回复会直接显示在下面，修改稿需由你审阅后采用。</p>

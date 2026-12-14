@@ -13,22 +13,51 @@ const statusLabel = (status, result) => ({
   success: "已完成", failed: "失败", cancelled: "已停止", blocked: "需处理",
 }[status] || status || "未知");
 
-function Sidebar({ books, selected, onSelect, view, onView }) {
-  return <aside className="sidebar">
-    <div className="brand"><div className="brand-mark">番</div><div><strong>小说工作台</strong><span>REACT STUDIO</span></div></div>
-    <nav className="section-nav"><button className={view === "workbench" ? "active" : ""} onClick={() => onView("workbench")}>创作工作台</button><button className={view === "overview-handoff" ? "active" : ""} onClick={() => onView("overview-handoff")}>写前总览接力</button><button className={view === "review-studio" ? "active" : ""} onClick={() => onView("review-studio")}>创作复盘</button><button className={view === "blind-reading" ? "active" : ""} onClick={() => onView("blind-reading")}>双稿盲读</button><button className={view === "story-threads" ? "active" : ""} onClick={() => onView("story-threads")}>人物与伏笔</button><button className={view === "chapter-analysis" ? "active" : ""} onClick={() => onView("chapter-analysis")}>章节分析</button><button className={view === "human-draft" ? "active" : ""} onClick={() => onView("human-draft")}>手写接力 · 试验</button><button className={view === "reader-feedback" ? "active" : ""} onClick={() => onView("reader-feedback")}>读者反馈</button><button className={view === "book-settings" ? "active" : ""} onClick={() => onView("book-settings")}>小说设置</button><button className={view === "system-settings" ? "active" : ""} onClick={() => onView("system-settings")}>系统设置</button></nav>
-    <nav className="book-nav">{books.map((book) => <button className={`book-link ${book.id === selected ? "active" : ""}`} key={book.id} title={book.title} onClick={() => { onSelect(book.id); if (view === "system-settings") onView("book-settings"); }}><strong className="book-full-title">{book.title}</strong><strong className="book-abbr">{book.id === "cosmic-404" ? "404" : book.id.includes("old-object") ? "旧物" : "道友"}</strong><small>{book.author ? `作者 ${book.author.name} · ` : "未配置作者 · "}完成 {book.last_completed_chapter} 章</small></button>)}</nav>
-    <div className="sidebar-foot"><span className="live-dot" /><div><strong>本地服务</strong><small>React 前端 · Python 后端</small></div></div>
+import Compose from "./components/Compose";
+
+const pages = {
+  workbench:["创作","M4 20l5-1 12-12-4-4L5 15z M14 6l4 4 M12 20h9"],
+  chapters:["章节","M4 5h16v15H4z M8 3v18 M11 9h6 M11 13h5"],
+  "book-settings":["小说资料","M3 6h7l2 2h9v12H3z M3 6V4h7l2 2h8v2"],
+  "review-studio":["数据与反馈","M4 4v16h16 M8 16v-5 M13 16V6 M18 16V9"],
+  "system-settings":["设置","M4 8h5m4 0h7M4 16h9m4 0h3M9 6h4v4H9zM13 14h4v4h-4z"]
+};
+const groups = {"overview-handoff":"workbench", "story-threads":"book-settings", "blind-reading":"chapters", "chapter-analysis":"review-studio", "reader-feedback":"review-studio", "human-draft":"system-settings", tasks:"system-settings"};
+
+function Sidebar({books, selected, onSelect, view, onView}){
+  const current = groups[view] || view;
+  return <aside className="rail">
+    <div className="signature"><span>番</span>小说工作台</div>
+    <select aria-label="切换小说" value={selected} onChange={e=>onSelect(e.target.value)}>
+      {books.map(b=><option value={b.id} key={b.id}>{b.title}</option>)}
+    </select>
+    <nav aria-label="主导航">{Object.entries(pages).map(([id,[label,path]])=>
+      <button key={id} aria-current={current===id?"page":undefined} onClick={()=>onView(id)}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={path}/></svg>{label}
+      </button>)}</nav>
   </aside>;
 }
 
-function Metrics({ book }) {
-  const valid = book.validation.ok;
-  return <section className="hero-grid">
-    <article className="metric hero-metric"><span>已完成</span><strong>{String(book.last_completed_chapter).padStart(2, "0")}</strong><small>本地归档章节</small></article>
-    <article className="metric"><span>下一章</span><strong>{String(book.next_chapter_number).padStart(2, "0")}</strong><small>{book.mode === "write_only" ? "仅本地创作" : "创作后处理发布"}</small></article>
-    <article className="metric"><span>项目门禁</span><strong style={{ color: valid ? "var(--green)" : "var(--red)" }}>{valid ? "通过" : `${book.validation.errors.length} 项`}</strong><small>{valid ? "项目结构与门禁正常" : "需要处理后再运行"}</small></article>
-    <article className="metric"><span>平台进度</span><strong>{String(book.last_uploaded_chapter || 0).padStart(2, "0")}</strong><small>最近上传章</small></article>
+function Library({book, onOpen, onDelete, navigate, recent=false, children}){
+  const [query,setQuery] = useState("");
+  const [ascending,sort] = useState(false);
+  const rows = book.chapters.filter(c=>("第"+c.number+"章"+c.title).includes(query.trim().replace(/\s/g,"")));
+  if(ascending)rows.reverse();
+  return <section className="library">
+    <header><h2>{recent?"最近章节":"章节目录"}</h2>
+    {recent ? <button className="link" onClick={()=>navigate("chapters")}>查看全部 →</button> :
+    <><input type="search" placeholder="搜索章号或标题" aria-label="搜索章号或标题" value={query} onChange={e=>setQuery(e.target.value)}/>
+    <button className="link" onClick={()=>sort(!ascending)}>{ascending?"正序 ↑":"倒序 ↓"}</button></>}</header>
+    {!rows.length && <p className="hint">{query?"未找到对应章节":"还没有归档章节"}</p>}
+    {(recent ? rows.slice(0,3):rows).map(c=><div className="shelf-row" key={c.filename}>
+      <button onClick={()=>onOpen(book.id,c.number)}><small>第 {c.number} 章</small><strong>{c.title}</strong>
+      <small>{c.hanzi?.toLocaleString()} 字</small><span>›</span></button>
+      {!recent && <details><summary aria-label={"第"+c.number+"章更多操作"}>•••</summary>
+      <div><button onClick={()=>navigate("reader-feedback",c.number)}>修改与历史版本</button>
+      <button onClick={()=>navigate("blind-reading",c.number)}>双稿盲读</button>
+      <button className="danger" onClick={()=>onDelete(book,c)}>从本章起删除</button></div></details>}
+    </div>)}
+    {children}
   </section>;
 }
 
@@ -44,7 +73,7 @@ function CreatePanel({ books, selectedBookId, generationVersion, onNotice, onRef
     setBusy(true); setFeedback("正在创建后台任务……");
     try {
       const result = await api("/api/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ book_id: scope, count, sync_git: false, publish_fanqie: false }) });
-      setFeedback(`已启动：${result.run.label}`); onNotice("任务已启动，后端控制台已切换到本次运行"); onRunStarted(result.run); onRefresh();
+      setFeedback(`已启动：${result.run.label}`); onNotice("自动生成已启动，可在任务记录中查看进度"); onRunStarted(result.run); onRefresh();
     } catch (error) { setFeedback(error.message); onNotice(error.message); }
     finally { setBusy(false); }
   }
@@ -98,14 +127,6 @@ function BatchRewritePanel({ book, generationVersion, apiVersion, onNotice, onRe
   </article>;
 }
 
-function ChapterList({ book, onOpen, onDelete }) {
-  return <article className="panel chapter-panel">
-    <div className="panel-head"><div><p className="eyebrow">ARCHIVE</p><h2>章节归档</h2></div><span className="count-label">{book.chapter_count} 章</span></div>
-    <p className="chapter-delete-note">删除某章时会同时移出该章及之后所有本地章节，内容进入可恢复的回收目录。</p>
-    <div className="chapter-list">{book.chapters.length ? book.chapters.map((chapter) => <div className="chapter-row" key={chapter.number}><button className="chapter-open" onClick={() => onOpen(book.id, chapter.number)}><span className="chapter-number">{String(chapter.number).padStart(4, "0")}</span><span className="chapter-title">{chapter.title}</span><span className="chapter-arrow">↗</span></button><button className="chapter-delete" onClick={() => onDelete(book, chapter)} aria-label={`从第 ${chapter.number} 章起删除`}>删除</button></div>) : <div className="empty">还没有归档章节</div>}</div>
-  </article>;
-}
-
 function Activity({ data, bookId, onResume, onResumeRewrite, onOpenLog, onCancel, selectedRunId }) {
   const jobs = data.jobs.filter((job) => job.book_id === bookId).slice(0, 5);
   return <article className="panel jobs-panel">
@@ -150,11 +171,14 @@ function ValidationPanel({ validation }) {
   return <article className="panel gate-panel"><div className="panel-head"><div><p className="eyebrow">QUALITY</p><h2>校验信息</h2></div></div><div className="gate-details">{validation.ok ? <div className="gate-ok">当前项目校验通过</div> : validation.errors.map((error, index) => <div className="gate-error" key={`${index}-${error}`}>{error}</div>)}</div></article>;
 }
 
-function ReaderDialog({ chapter, onClose }) {
+function ReaderDialog({ chapter, onClose, navigate, book, onOpen }) {
   const ref = useRef(null);
   useEffect(() => { if (chapter && ref.current && !ref.current.open) ref.current.showModal(); if (!chapter && ref.current?.open) ref.current.close(); }, [chapter]);
+  useEffect(()=>{ref.current?.scrollTo(0,0);ref.current?.querySelector("article")?.scrollTo(0,0)},[chapter]);
   const lines = chapter?.content.split(/\r?\n/) || [];
-  return <dialog className="reader-dialog" ref={ref} onClose={onClose} onClick={(event) => event.target === ref.current && onClose()}><div className="reader-head"><div><p className="eyebrow">CHAPTER READER</p><h2>{lines[0]?.replace(/^#\s*/, "") || "章节"}</h2></div><button className="icon-button" aria-label="关闭" onClick={onClose}>×</button></div><article className="reader-content">{lines.slice(1).filter((line) => line.trim()).map((line, index) => <p key={index}>{line.replace(/^#+\s*/, "")}</p>)}</article></dialog>;
+  return <dialog className="reader-dialog" ref={ref} onClose={onClose} onClick={(event) => event.target === ref.current && onClose()}><div className="reader-head"><div><p className="eyebrow">CHAPTER READER</p><h2>{lines[0]?.replace(/^#\s*/, "") || "章节"}</h2></div><button className="icon-button" aria-label="关闭" onClick={onClose}>×</button></div><article className="reader-content">{lines.slice(1).filter((line) => line.trim()).map((line, index) => <p key={index}>{line.replace(/^#+\s*/, "")}</p>)}</article>{chapter && <footer className="read-tools"><button className="link" disabled={!book.chapters.some(c=>c.number===chapter.number-1)} onClick={()=>onOpen(book.id,chapter.number-1)}>上一章</button>
+    <button className="link" onClick={()=>navigate("reader-feedback",chapter.number)}>编辑与历史版本</button>
+    <button className="link" disabled={!book.chapters.some(c=>c.number===chapter.number+1)} onClick={()=>onOpen(book.id,chapter.number+1)}>下一章</button></footer>}</dialog>;
 }
 
 export default function App() {
@@ -206,20 +230,62 @@ export default function App() {
   async function resume(jobId) { try { await api("/api/resume", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ job_id: jobId }) }); setNotice("续跑任务已启动"); loadOverview(); } catch (error) { setNotice(error.message); } }
   async function resumeRewrite(runId) { try { const result = await api("/api/chapter/batch-rewrite/resume", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ run_id: runId }) }); openLog(result.run.id); setNotice("批量重写已从失败章节续跑"); loadOverview(); } catch (error) { setNotice(error.message); } }
 
-  if (!data || !book) return <div className="loading-screen"><div className="brand-mark">番</div><p>正在连接小说项目……</p></div>;
+  const [target,setTarget] = useState(null);
+  const [tools,toggleTools] = useState(false);
+  const [details,showDetails] = useState(false);
+  const [reload,bump] = useState(0);
+  const navigate = (page, number=null) => {
+    setChapter(null); setView(page); setTarget(number); toggleTools(false); showDetails(false);
+    window.scrollTo(0,0);
+  };
+  if (!data || !book) return <div className="loading-screen"><div className="brand-mark">番</div><p>{notice || "正在连接小说项目……"}</p><button className="link" onClick={()=>loadOverview()}>重新连接</button></div>;
+  const active = data.runs.find(r=>r.status==="running");
+  const page=groups[view] || view;
+  const historyOnly = book.validation.errors.length>0 && book.validation.errors.every(e=>e.includes("无大纲读者验收"));
+  const tabs = {
+    chapters:[["chapters","目录"],["blind-reading","双稿盲读"]],
+    "review-studio":[["review-studio","创作复盘"],["reader-feedback","读者反馈"],["chapter-analysis","章节分析"]],
+    "book-settings":[["book-settings","作品与大纲"],["story-threads","人物与伏笔"]],
+    "system-settings":[["system-settings","系统设置"],["tasks","任务与日志"],["human-draft","手写接力 · 试验"]]
+  }[page];
+  const onRunStarted = run => {openLog(run.id);loadOverview();};
+  const shared = {book, apiVersion:data.api_version || 0, onNotice:setNotice, onRunStarted};
+  const total=book.chapters.reduce((n,c)=>n+(c.hanzi||0),0);
+  const actions = {...shared,generationVersion:data.generation_version||"v3",onRefresh:loadOverview};
+  const tasks = <><Activity data={data} bookId={book.id} onResume={resume} onResumeRewrite={resumeRewrite} onOpenLog={id=>{openLog(id);showDetails(true)}} onCancel={cancelRun} selectedRunId={selectedRunId} />
+    <details className="fold" open={details} onToggle={e=>showDetails(e.currentTarget.open)}><summary>详细日志</summary>
+    {details && <BackendLog run={selectedRun} runs={data.runs} onSelect={openLog} onCancel={cancelRun} />}</details>
+    <ValidationPanel validation={book.validation}/></>;
+  const library = {book,onOpen:openChapter,onDelete:deleteChapterTail,navigate};
   return <>
-    <div className="noise" />
-    <div className="shell"><Sidebar books={data.books} selected={book.id} onSelect={setSelectedBookId} view={view} onView={setView} /><main className="main">
-      <header className="topbar"><div><p className="eyebrow">FANQIE NOVEL CONTROL</p><h1>{view === "system-settings" ? "番茄系统" : book.title}</h1></div><div className="top-actions"><button className="button ghost" onClick={() => loadOverview(true)}>刷新状态</button><span className="sync-time">更新 {new Date(data.generated_at).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span></div></header>
-      {view === "review-studio" ? <ReviewStudio key={book.id} book={book} /> : view === "blind-reading" ? <BlindReading key={book.id} book={book} /> : view === "story-threads" ? <StoryThreads key={book.id} book={book} /> : view === "reader-feedback" ? <ReaderFeedbackWorkspace book={book} apiVersion={data.api_version || 0} onNotice={setNotice} /> : view === "overview-handoff" ? <OverviewHandoffWorkspace book={book} apiVersion={data.api_version || 0} onNotice={setNotice} onRunStarted={(run) => openLog(run.id)} /> : (view === "human-draft" || view === "chapter-analysis") ? <HumanDraftWorkspace book={book} apiVersion={data.api_version || 0} onNotice={setNotice} onRunStarted={(run) => openLog(run.id)} mode={view === "chapter-analysis" ? "analysis" : "experiment"} /> : view !== "workbench" ? <SettingsWorkspace scope={view === "system-settings" ? "system" : "book"} books={data.books} bookId={book.id} onBookChange={setSelectedBookId} onNotice={setNotice} onSaved={() => loadOverview()} /> : <>
-      <Metrics book={book} />
-      <section className="workspace-grid"><CreatePanel books={data.books} selectedBookId={book.id} generationVersion={data.generation_version || "v3"} onNotice={setNotice} onRefresh={loadOverview} onRunStarted={(run) => openLog(run.id)} /><BatchRewritePanel book={book} generationVersion={data.generation_version || "v3"} apiVersion={data.api_version || 0} onNotice={setNotice} onRefresh={loadOverview} onRunStarted={(run) => openLog(run.id)} /></section>
-      <section className="workspace-grid"><article className="panel note-panel"><div className="panel-head"><div><p className="eyebrow">NEXT</p><h2>下一章接力点</h2></div></div><p className="next-notes">{book.notes_for_next_chapter || "暂无下一章备注。"}</p></article></section>
-      <BackendLog run={selectedRun} runs={data.runs} onSelect={openLog} onCancel={cancelRun} />
-      <section className="content-grid"><ChapterList book={book} onOpen={openChapter} onDelete={deleteChapterTail} /><div className="right-stack"><Activity data={data} bookId={book.id} onResume={resume} onResumeRewrite={resumeRewrite} onOpenLog={openLog} onCancel={cancelRun} selectedRunId={selectedRunId} /><ValidationPanel validation={book.validation} /></div></section>
-      </>}
+    <div className="desk"><Sidebar books={data.books} selected={book.id} view={view} onSelect={id=>{setSelectedBookId(id);navigate("workbench")}} onView={navigate}/>
+    <main className={"sheet "+(page==="workbench"?"writing":"")} key={book.id}>
+      <header className="mast"><div><h1>{page==="workbench"?book.title:pages[page][0]}</h1>
+        <p>{page!=="workbench" && book.title+"　"}已完成 {book.last_completed_chapter} 章{total>0 && "　·　"+total.toLocaleString()+" 字"}{page==="chapters" && "　·　"+(book.last_uploaded_chapter?"已上传至第 "+book.last_uploaded_chapter+" 章":"尚无上传记录")}</p></div>
+        <div>{active && <button className="link live" onClick={()=>navigate("tasks")}>任务运行中</button>}
+        <button type="button" title="刷新状态" aria-label="刷新状态" className="refresh" onClick={()=>{loadOverview(true);bump(n=>n+1)}}>↻</button></div>
+      </header>
+      {tabs && <nav className="subnav" aria-label="页面分类">{tabs.map(([id,label])=><button key={id} aria-current={view===id?"page":undefined} onClick={()=>navigate(id)}>{label}</button>)}</nav>}
+      {view==="workbench" ? <>
+        {!book.validation.ok && <details className={historyOnly?"past-checks":"warning"}><summary>{historyOnly?"历史章节有 "+book.validation.errors.length+" 项读者验收待核对":"作品资料有 "+book.validation.errors.length+" 项需要检查"}</summary>{book.validation.errors.map((e,i)=><p key={i}>{e}</p>)}</details>}
+        <Compose key={book.next_chapter_number} reloadVersion={reload} book={book} version={shared.apiVersion} active={active} onStart={onRunStarted} onCancel={cancelRun} onNotice={setNotice} refresh={loadOverview} onTools={()=>navigate("overview-handoff")}/>
+        <Library {...library} recent/>
+        <details className="fold" open={tools} onToggle={e=>toggleTools(e.currentTarget.open)}><summary>更多创作选项</summary>
+          {tools && <><div className="tool-links"><button className="link" onClick={()=>navigate("overview-handoff")}>写前总览与作者对话</button>
+          <button className="link" onClick={()=>navigate("tasks")}>任务记录与日志</button></div>
+          <details><summary>跳过人工确认，自动生成并归档</summary><CreatePanel {...actions} books={data.books} selectedBookId={book.id}/></details></>}
+        </details>
+      </> : view==="chapters" ? <Library {...library}><details className="fold"><summary>批量重写</summary><BatchRewritePanel {...actions}/></details></Library>
+      : view==="tasks" ? <section className="task-page">{tasks}</section>
+      : view==="overview-handoff" ? <><button className="link back" onClick={()=>navigate("workbench")}>← 返回创作与审阅</button><OverviewHandoffWorkspace {...shared}/></>
+      : view==="review-studio" ? <ReviewStudio book={book}/>
+      : view==="blind-reading" ? <BlindReading key={target} book={book} initialChapter={target}/>
+      : view==="story-threads" ? <StoryThreads book={book}/>
+      : view==="reader-feedback" ? <ReaderFeedbackWorkspace key={target} {...shared} initialChapter={target}/>
+      : (view==="human-draft" || view==="chapter-analysis") ? <HumanDraftWorkspace {...shared} mode={view==="chapter-analysis"?"analysis":"experiment"}/>
+      : <SettingsWorkspace scope={view==="system-settings"?"system":"book"} books={data.books} bookId={book.id} onBookChange={setSelectedBookId} onNotice={setNotice} onSaved={()=>loadOverview()}/>}
     </main></div>
-    <ReaderDialog chapter={chapter} onClose={() => setChapter(null)} />
-    <div className={`toast ${notice ? "show" : ""}`} role="status">{notice}</div>
+    <ReaderDialog chapter={chapter} onClose={()=>setChapter(null)} navigate={navigate} book={book} onOpen={openChapter}/>
+    <div className={`toast ${notice ? "show":""}`} role="status">{notice}</div>
   </>;
 }

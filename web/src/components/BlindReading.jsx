@@ -2,9 +2,9 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import "./BlindReading.css";
 
-export default function BlindReading({ book }) {
+export default function BlindReading({ book, initialChapter }) {
   const last = Math.max(0, book.next_chapter_number - 1);
-  const [chapter, setChapter] = useState(last);
+  const [chapter, setChapter] = useState(initialChapter || last);
   const [trial, setTrial] = useState(null);
   const [mode, setMode] = useState("");
   const [revision, setRevision] = useState(0);

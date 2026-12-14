@@ -15,9 +15,9 @@ const reviewModes = [
   { id: "chapter_interview", title: "整章写法审校", note: "读完整章后审校人物说话与行动；给出更自然的中文写法" },
 ];
 
-export default function ReaderFeedbackWorkspace({ book, apiVersion, onNotice }) {
+export default function ReaderFeedbackWorkspace({ book, apiVersion, onNotice, initialChapter }) {
   const readableChapters = book.chapters.filter((item) => item.number <= book.last_completed_chapter);
-  const [chapterNumber, setChapterNumber] = useState(readableChapters[0]?.number || 0);
+  const [chapterNumber, setChapterNumber] = useState(initialChapter || readableChapters[0]?.number || 0);
   const [chapter, setChapter] = useState(null);
   const [items, setItems] = useState([]);
   const [versions, setVersions] = useState([]);
@@ -45,7 +45,7 @@ export default function ReaderFeedbackWorkspace({ book, apiVersion, onNotice }) 
 
   useEffect(() => {
     const available = book.chapters.filter((item) => item.number <= book.last_completed_chapter);
-    setChapterNumber(available[0]?.number || 0);
+    setChapterNumber(available.some(c=>c.number===initialChapter) ? initialChapter : available[0]?.number || 0);
     setChapter(null); setItems([]); setVersions([]); setManualEdits([]); setSelectedVersion("current");
     setReceipt(null); setQuote(""); setComment(""); setFeedbackRuns([]); setSelectedFeedbackRun(null); setFeedbackRunLog(null);
     setInterviewAnswers({});

@@ -1,0 +1,147 @@
+import { useState, useEffect, useRef } from "react";
+import { api } from "../api";
+
+const post = (path, body) => api("/api/overview-handoff/" + path, {
+  method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)
+});
+
+const tasks = {prepare:"正在构思", preview:"正在生成正文", adjust:"正在修改正文", confirm:"正在归档"};
+
+export default function Compose({ reloadVersion, book, version, active, onStart, onCancel, onTools, onNotice, refresh }) {
+  const chapter = book.next_chapter_number;
+  const key = book.id + "/" + chapter;
+  const [workspace, setWorkspace] = useState(null);
+  const [busy,setBusy] = useState("");
+  const [request,setRequest] = useState(() => sessionStorage.getItem("request/"+key) || "");
+  const [text,setText] = useState("");
+  const [advice,setAdvice] = useState("");
+  const [quote,setQuote] = useState("");
+  const [failure,setFailure] = useState("");
+  const [editing,setEditing] = useState(false);
+  const [retry,reload] = useState(0);
+  const reading = useRef(null);
+  const preview = workspace?.preview;
+  const pending = workspace?.status === "pending";
+  const drafting = active?.kind?.startsWith("overview_");
+  const dirty = pending && text !== workspace.overview;
+  const current = useRef(null);
+  const [job,setJob] = useState(null);
+  const task = job || active;
+  const stopped = workspace?.status === "expanding" && !task;
+  const locked = !!task || !!busy;
+  const draftKey = "plan/" + key + "/" + workspace?.revision;
+
+  useEffect(() => {
+    let alive = true;
+    async function fetchChapter() {
+      try {
+        const result = await api("/api/overview-handoff?" + new URLSearchParams({book_id:book.id, chapter}));
+        if (!alive) return;
+        setWorkspace(result);
+        if (current.current !== result.revision) {
+          current.current = result.revision;
+          setText(sessionStorage.getItem("plan/" + key + "/" + result.revision) ?? result.overview ?? "");
+        }
+      } catch (e) { if(alive) setFailure(e.message); }
+    }
+    fetchChapter();
+    const t = drafting || job ? setInterval(fetchChapter,3500) : null;
+    return () => { alive = false; clearInterval(t); };
+  },[key, retry, drafting,job?.id,reloadVersion]);
+
+  useEffect(() => {
+    if (!job) return;
+    let alive = true;
+    const timer = setInterval(async () => {
+      try {
+        const response = await api("/api/runs");
+        const now = response.runs.find(r => r.id === job.id);
+        if (!alive || now?.status === "running") return;
+        if (!now) {setJob(null);refresh();reload(n=>n+1);return;}
+        clearInterval(timer);
+        if(now.status !== "success") {
+          const log = await api("/api/run-log?run_id="+encodeURIComponent(job.id)+"&tail=100");
+          if (alive) setFailure(log.error_summary || "任务未完成，可在任务记录中查看详情。");
+        } else {
+          setAdvice(""); setQuote(""); setEditing(false);
+          if(job.kind === "overview_prepare") sessionStorage.removeItem("request/"+key);
+          onNotice(job.kind === "overview_confirm" ? "已确认归档" : "已完成，请审阅");
+        }
+        setJob(null); reload(n => n+1); refresh();
+      } catch (e) { if (alive) { setFailure(e.message); setJob(null); reload(n => n+1); } }
+    },2200);
+    return () => { alive=false; clearInterval(timer); };
+  },[job?.id]);
+
+  async function start(action) {
+    if (locked) return;
+    if (action === "prepare" && pending && !window.confirm("重新准备将保留上次保存的构思。未保存的修改请先复制。继续吗？")) return;
+    setBusy(action); setFailure("");
+    try {
+      const params = {book_id:book.id,chapter, revision:workspace.revision};
+      if ((action === "preview" || action === "save") && dirty) {
+        const saved = await post("save",{...params,content:text});
+        sessionStorage.removeItem(draftKey);
+        params.revision = saved.revision; current.current=saved.revision;
+        setWorkspace(old=>({...old,...saved,overview:text,preview:null}));
+      }
+      if(action==="save"){onNotice("构思已保存");return;}
+      if(action==="prepare") params.request=request;
+      if(action==="confirm" || action==="adjust") params.digest=preview.digest;
+      if(action==="adjust") params.question=(quote ? "只修改选中片段「"+quote+"」。" : "") + advice.trim();
+      const result = await post(action,params);
+      setJob(result.run); onStart(result.run);
+    } catch(e) { setFailure(e.message); } finally { setBusy(""); }
+  }
+
+  function selectText(){
+    const selection=window.getSelection();
+    if(!selection?.rangeCount || !reading.current?.contains(selection.getRangeAt(0).commonAncestorContainer)) return;
+    const selected=selection.toString().trim();
+    if(selected.length>800) return onNotice("请选取 800 字以内的片段");
+    if(selected) setQuote(selected);
+  }
+
+  const stage = preview && !editing ? 3 : (drafting || job) && ["overview_adjust","overview_preview"].includes(task?.kind) ? 2 : 1;
+  const initial=workspace?.status==="none";
+  return <section className="compose">
+    <header className="compose-head"><h2>第 {chapter} 章</h2>
+      <ol aria-label="创作步骤">{["构思","写作","审阅"].map((label,i)=><li key={label} className={i+1===stage?"here":i+1<stage?"done":""}><span>{i+1<stage?"✓":i+1}</span>{label}</li>)}</ol>
+    </header>
+    {failure && <p className="warning" role="alert">{failure} <button className="link" onClick={()=>{setFailure("");reload(n=>n+1)}}>重新读取</button></p>}
+    {version<18 && <p className="warning">请重启工作台服务以启用审阅后归档。</p>}
+    {!workspace && !failure && <p>正在读取本章…</p>}
+    {locked && <div className="in-progress" role="status"><div><strong>{tasks[task?.kind?.replace("overview_","") || busy] || task?.label || "正在保存"}</strong>
+      <p>{(drafting || job) && workspace?.status==="expanding" ? workspace.progress?.stage : "任务在后台运行，可离开本页。"}</p></div>
+      {task && <button className="link" onClick={()=>onCancel(task)}>停止任务</button>}</div>}
+    {!locked && workspace && <>
+      {workspace.plan_stale ? <div className="warning">写前资料已变化，请重新构思。<button className="link" onClick={()=>start("prepare")}>重新准备</button></div> :
+      stopped ? <div className="warning">上次写作中断。<button className="link" onClick={()=>start("preview")}>恢复写作</button></div> :
+      initial ? <>
+        {book.notes_for_next_chapter && <details className="story-note"><summary>上章留下的线索</summary><p>{book.notes_for_next_chapter}</p></details>}
+        <label className="write-label">本章想怎么写？<textarea maxLength={2000} rows="4" value={request} placeholder="选填。写下希望发生的事，或让人物沿着上一章继续。"
+          onChange={e=>{setRequest(e.target.value);sessionStorage.setItem("request/"+key,e.target.value)}}/></label>
+        <footer><span>先看构思，确认后再写正文</span><button className="solid" disabled={version<18} onClick={()=>start("prepare")}>开始构思 <b>→</b></button></footer>
+      </> : preview && !editing ? <>
+        <div className="paper" ref={reading} onMouseUp={selectText} onTouchEnd={selectText} onKeyUp={selectText}>{preview.content.split(/\r?\n/).filter(s=>s.trim()).map((s,i)=>i?<p key={i}>{s}</p>:<h3 key={i}>{s.replace(/^#\s*/,"")}</h3>)}</div>
+        <div className="revision-box">
+        {quote && <blockquote>{quote} <button className="link" onClick={()=>setQuote("")}>取消选段</button></blockquote>}
+        <textarea aria-label="修改意见" rows="2" value={advice} maxLength={1100} placeholder="可以选中一段正文，再告诉我怎么改。" onChange={e=>setAdvice(e.target.value)}/>
+        <footer><button className="link" onClick={()=>setEditing(true)}>回看构思</button>
+          <button className="link" disabled={!advice.trim()} onClick={()=>start("adjust")}>按意见修改</button>
+          <button className="solid" disabled={!!advice.trim()} onClick={()=>start("confirm")}>确认归档</button></footer>
+        </div>
+      </> : pending && <>
+        {workspace.progress?.stage?.includes("失败") && <p className="warning">{workspace.progress.stage}</p>}
+        {workspace.previous_overview && <details className="story-note"><summary>上一版构思</summary><p>{workspace.previous_overview}</p></details>}
+        <label className="write-label">本章构思 · 可直接修改<textarea value={text} rows="12" onChange={e=>{setText(e.target.value);sessionStorage.setItem(draftKey,e.target.value)}}/></label>
+        <footer>
+          {preview && !dirty && <button className="solid" onClick={()=>setEditing(false)}>返回正文</button>}
+          {dirty && <button className="link" onClick={()=>start("save")}>保存构思</button>}
+          {!dirty && <button className="link" onClick={onTools}>讨论构思与查看细节</button>}
+          {(!preview || dirty) && <button className="solid" disabled={version<18} onClick={()=>start("preview")}>确认并生成正文</button>}
+        </footer>
+      </>}
+    </>}
+  </section>;
+}
