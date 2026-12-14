@@ -1,0 +1,8 @@
+.blind-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.blind-copy { white-space: pre-wrap; max-height: 64vh; overflow-y: auto; font: 17px/1.95 "Songti SC", SimSun, serif; padding: 10px 12px 0 0; }
+.blind-row { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 10px; padding: 13px 0; border-bottom: 1px solid var(--line); }
+.blind-row button { min-width: 64px; }
+.blind-page textarea { width: 100%; min-height: 88px; padding: 14px; background: #fffdf8; border: 1px solid var(--line); border-radius: 8px; font: inherit; margin: 20px 0; }
+.blind-page .blind-vote { background: var(--red-dark); color: white; font-weight: 700; padding: 12px 24px; }
+.blind-page button:disabled { opacity: .45; cursor: not-allowed; }
+@media (max-width: 810px) { .blind-pair { grid-template-columns: minmax(0, 1fr); } }

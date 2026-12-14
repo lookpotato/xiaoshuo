@@ -908,6 +908,14 @@ class AppHandler(BaseHTTPRequestHandler):
                 character = query.get("character", [""])[0]
                 self.send_json(character_story_service.get_character_stories(book_id, character))
                 return
+            if parsed.path == "/api/blind-reading":
+                from novel_engine_v3.blind_read import prepare
+                query = parse_qs(parsed.query)
+                book_id = query.get("book_id", [""])[0]
+                project = project_for(registered_book(book_id))
+                self.send_json(prepare(ROOT, project, book_id, int(query.get("chapter", ["0"])[0]),
+                                       query.get("mode", [""])[0]))
+                return
             if parsed.path == "/api/story-threads":
                 from novel_engine_v3.threads import library
                 query = parse_qs(parsed.query)
@@ -1017,6 +1025,11 @@ class AppHandler(BaseHTTPRequestHandler):
                 return
             length = declared_length
             payload = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+            if parsed.path == "/api/blind-reading/vote":
+                from novel_engine_v3.blind_read import vote
+                book_id = str(payload.get("book_id", ""))
+                self.send_json(vote(ROOT, project_for(registered_book(book_id)), book_id, payload))
+                return
             if parsed.path == "/api/run":
                 self.send_json({"ok": True, "run": launch_generation(payload)}, HTTPStatus.ACCEPTED)
                 return
