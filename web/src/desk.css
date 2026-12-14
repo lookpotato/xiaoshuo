@@ -31,7 +31,7 @@ body{background:var(--paper)}
 .compose .here,.compose .done{color:var(--green);font-weight:700}
 .compose .here span{color:white;background:var(--green)}
 .compose .done span{background:#e4eee7}
-.compose-head{margin-bottom:22px}
+.compose-head{margin-bottom:18px;flex-wrap:wrap}
 .story-note{margin:12px 0;padding:4px 14px;background:#f5f5ef;border-radius:8px}
 .story-note p,.warning,.revision-box blockquote{font-size:14px;white-space:pre-wrap;line-height:1.9;overflow-wrap:anywhere}
 .story-note p{max-height:260px;overflow:auto}
@@ -131,3 +131,10 @@ body{background:var(--paper)}
 .differences section .added{background:#e3efe7}
 .differences b{margin-right:10px;font-size:12px}
 .reader-feedback-page details.panel:not([open]){padding:15px}
+
+.plan-hint{font-size:15px;color:#4e544f;line-height:1.9;max-width:50em}
+.plan-hint p{margin:0}
+.plan-hint button{padding:4px 0}
+.next-title{font-weight:500}
+.compose-head h2{overflow-wrap:anywhere}
+@media(max-width:620px){.compose-head h2{width:100%}.plan-hint{font-size:14px}}

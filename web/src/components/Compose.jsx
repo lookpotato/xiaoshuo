@@ -10,6 +10,11 @@ const tasks = {prepare:"正在构思", preview:"正在生成正文", adjust:"正
 
 export default function Compose({ reloadVersion, book, version, active, onStart, onCancel, onTools, onNotice, refresh }) {
   const chapter = book.next_chapter_number;
+  const outline = book.next_outline;
+  const summary = outline?.note?.slice(0,90) || "";
+  const stop = summary.lastIndexOf("。");
+  const teaser = stop>30 ? summary.slice(0,stop+1) : summary+"…";
+  const [showOutline,toggleOutline]=useState(false);
   const key = book.id + "/" + chapter;
   const [workspace, setWorkspace] = useState(null);
   const [busy,setBusy] = useState("");
@@ -107,8 +112,8 @@ export default function Compose({ reloadVersion, book, version, active, onStart,
 
   const stage = preview && !editing ? 3 : (drafting || job) && ["overview_adjust","overview_preview","overview_restore","overview_redraft"].includes(task?.kind) ? 2 : 1;
   const initial=workspace?.status==="none";
-  return <section className="compose">
-    <header className="compose-head"><h2>第 {chapter} 章</h2>
+  return <section className="compose" data-unsaved={advice.trim()?"true":undefined}>
+    <header className="compose-head"><h2>第 {chapter} 章{outline?.title && <span className="next-title">　{outline.title}</span>}</h2>
       <ol aria-label="创作步骤">{["构思","写作","审阅"].map((label,i)=><li key={label} className={i+1===stage?"here":i+1<stage?"done":""}><span>{i+1<stage?"✓":i+1}</span>{label}</li>)}</ol>
     </header>
     {failure && <p className="warning" role="alert">{failure} <button className="link" onClick={()=>{setFailure("");reload(n=>n+1)}}>重新读取</button></p>}
@@ -121,8 +126,10 @@ export default function Compose({ reloadVersion, book, version, active, onStart,
       {workspace.plan_stale ? <div className="warning">写前资料已变化，请重新构思。<button className="link" onClick={()=>start("prepare")}>重新准备</button></div> :
       stopped ? <div className="warning">上次写作中断。<button className="link" onClick={()=>start("preview")}>恢复写作</button></div> :
       initial ? <>
+        {outline?.note && <div className="plan-hint"><p>{showOutline ? outline.note : outline.note.length>90 ? teaser : outline.note}</p>
+          {outline.note.length>90 && <button className="link" aria-expanded={showOutline} onClick={()=>toggleOutline(!showOutline)}>{showOutline?"收起大纲":"展开本章大纲"}</button>}</div>}
         {book.notes_for_next_chapter && <details className="story-note"><summary>上章留下的线索</summary><p>{book.notes_for_next_chapter}</p></details>}
-        <label className="write-label">本章想怎么写？<textarea maxLength={2000} rows="4" value={request} placeholder="选填。写下希望发生的事，或让人物沿着上一章继续。"
+        <label className="write-label">本章想怎么写？<textarea maxLength={2000} rows="3" value={request} placeholder="选填。写下希望发生的事，或让人物沿着上一章继续。"
           onChange={e=>{setRequest(e.target.value);sessionStorage.setItem("request/"+key,e.target.value)}}/></label>
         <footer><span>先看构思，确认后再写正文</span><button className="solid" disabled={version<18} onClick={()=>start("prepare")}>开始构思 <b>→</b></button></footer>
       </> : preview && !editing ? <>
@@ -133,10 +140,10 @@ export default function Compose({ reloadVersion, book, version, active, onStart,
         <div className="revision-box">
         {quote && <blockquote>{quote} <button className="link" onClick={()=>setQuote("")}>取消选段</button></blockquote>}
         <textarea aria-label="修改意见" rows="2" value={advice} maxLength={1100} placeholder="可以选中一段正文，再告诉我怎么改。" onChange={e=>setAdvice(e.target.value)}/>
-        <footer><button className="link" onClick={()=>setEditing(true)}>回看构思</button>
+        <footer><button className="link" disabled={!!advice.trim()} onClick={()=>setEditing(true)}>回看构思</button>
           <button className="link" disabled={!!advice.trim()} onClick={()=>start("redraft")}>重新生成</button>
           <button className="link" disabled={!advice.trim()} onClick={()=>start("adjust")}>按意见修改</button>
-          <button className="solid" disabled={!!advice.trim()} onClick={()=>start("confirm")}>确认归档</button></footer>
+          <button className="solid" disabled={!!advice.trim() || version<18} onClick={()=>start("confirm")}>确认归档</button></footer>
         </div>
       </> : pending && <>
         {workspace.progress?.stage?.includes("失败") && <p className="warning">{workspace.progress.stage}</p>}

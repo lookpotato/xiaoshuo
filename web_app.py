@@ -38,6 +38,7 @@ RUNTIME_ROOT = ROOT / ".web_runtime"
 RUNS_ROOT = RUNTIME_ROOT / "runs"
 SAFE_JOB_ID = re.compile(r"^[0-9A-Za-z_-]{8,80}$")
 RUN_LOCK = threading.Lock()
+WRITING_LOCK = threading.Lock()
 RUN_PROCESSES: dict[str, subprocess.Popen[str]] = {}
 MAX_LOG_BYTES = 256 * 1024
 MAX_LOG_LINE_LENGTH = 1600
@@ -170,6 +171,24 @@ def recent_jobs(limit: int = 16) -> list[dict]:
     return jobs
 
 
+def chapter_outline(project: Path, number: int) -> dict:
+    """Only show a uniquely labelled single-chapter outline, never a volume range."""
+    try:
+        text = (project / "outline.md").read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeError):
+        return {}
+    prefix = rf"^[\s*+#-]*第\s*0*{number}\s*章\s*(?:拟写|暂定)?\s*"
+    matches = []
+    for line in text.splitlines():
+        match = re.match(prefix + r"《([^》]{1,80})》[。 ：:·*]*(.*)", line)
+        if match:
+            title, note = match.groups()
+            if re.match(r"^第\s*\d+\s*章", note):
+                continue
+            matches.append({"title": title, "note": note[:1800]})
+    return matches[0] if len(matches) == 1 else {}
+
+
 def book_summary(book: dict, include_chapters: bool = True) -> dict:
     project = project_for(book)
     state = read_json(project / "chapter_state.json", {}) or {}
@@ -209,6 +228,7 @@ def book_summary(book: dict, include_chapters: bool = True) -> dict:
         "upload_status": state.get("upload_status", state.get("last_uploaded_status")),
         "fanqie_ready": fanqie_ready,
         "notes_for_next_chapter": state.get("notes_for_next_chapter", ""),
+        "next_outline": chapter_outline(project, int(state.get("next_chapter_number") or 1)) if include_chapters else {},
         "validation": {"ok": not errors, "errors": errors[:40]},
         "chapter_count": len(list((project / "chapters").glob("*.md"))),
         "chapters": chapters,
@@ -539,6 +559,11 @@ def cancel_run(payload: dict) -> dict:
 
 
 def launch_generation(payload: dict) -> dict:
+    with WRITING_LOCK:
+        return _launch_generation(payload)
+
+
+def _launch_generation(payload: dict) -> dict:
     count = int(payload.get("count", 1))
     if not 1 <= count <= 20:
         raise ValueError("单次生成章数必须在 1—20 之间")
@@ -560,6 +585,17 @@ def launch_generation(payload: dict) -> dict:
     author_errors = author_registry.binding_errors(ROOT, selected_books)
     if author_errors:
         raise ValueError("作者门禁未通过：" + "；".join(author_errors))
+    if any(run.get("status") == "running" and run.get("kind", "").startswith("overview_")
+           for run in list_runs(100)):
+        raise ValueError("正在进行章节创作，请等任务完成后再自动生成")
+    for selected in selected_books:
+        state = read_json(project_for(selected) / "chapter_state.json", {}) or {}
+        number = int(state.get("next_chapter_number") or 1)
+        handoff = overview_handoff_service._run(ROOT, selected["id"], number)
+        if handoff:
+            meta = read_json(handoff / "overview_handoff.json", {}) or {}
+            if meta.get("preview_digest") or meta.get("status") == "expanding":
+                raise ValueError(f"第 {number} 章尚未确认，请先返回创作页审阅，避免自动生成另一个版本")
     if publish_fanqie:
         unbound = [
             book.get("title", book["id"])
@@ -657,6 +693,11 @@ def launch_human_plan(payload: dict) -> dict:
 
 
 def launch_overview_handoff(payload: dict, action: str) -> dict:
+    with WRITING_LOCK:
+        return _launch_overview_handoff(payload, action)
+
+
+def _launch_overview_handoff(payload: dict, action: str) -> dict:
     book_id = str(payload.get("book_id", "")).strip()
     book = registered_book(book_id)
     chapter = int(payload.get("chapter"))

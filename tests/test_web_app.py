@@ -11,6 +11,27 @@ import web_app
 
 
 class WebAppDataTests(unittest.TestCase):
+    def test_outline_hint_ignores_ranges_mentions_and_ambiguous_chapters(self):
+        with TemporaryDirectory() as temp:
+            project = Path(temp)
+            outline = project / "outline.md"
+            text = "第29—30章《卷末》\n上文提到第29章《别的》\n- **第29章拟写《拐角》**。证人回来。"
+            outline.write_text(text, encoding="utf8")
+            self.assertEqual(web_app.chapter_outline(project, 29), {"title": "拐角", "note": "证人回来。"})
+            self.assertFalse(web_app.chapter_outline(project, 2))
+            outline.write_text(text + "\n第29章《异稿》", encoding="utf8")
+            self.assertFalse(web_app.chapter_outline(project, 29))
+
+    def test_automatic_generation_cannot_skip_unconfirmed_preview(self):
+        with TemporaryDirectory() as temp:
+            folder = Path(temp)
+            (folder / "overview_handoff.json").write_text('{"preview_digest":"waiting"}')
+            with patch.object(web_app.overview_handoff_service, "_run", return_value=folder), \
+                    patch.object(web_app, "list_runs", return_value=[]), patch.object(web_app, "launch_command") as launch:
+                with self.assertRaisesRegex(ValueError, "尚未确认"):
+                    web_app.launch_generation({"book_id": "cosmic-404", "count": 1})
+                launch.assert_not_called()
+
     def test_retry_failed_feedback_reuses_record_and_rejects_changed_chapter(self) -> None:
         with TemporaryDirectory() as temp:
             chapter = Path(temp) / "chapter.md"
