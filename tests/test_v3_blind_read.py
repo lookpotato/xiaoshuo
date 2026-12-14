@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from novel_engine_v3.blind_read import prepare, vote, DIMENSIONS
+from novel_engine_v3.blind_read import prepare, vote, DIMENSIONS, trial_number
 
 
 class BlindReadingTests(unittest.TestCase):
@@ -57,3 +57,31 @@ class BlindReadingTests(unittest.TestCase):
         self.assertEqual(prepare(self.root, self.p, "test", 1)["options"], [])
         with self.assertRaises(ValueError):
             prepare(self.root, self.p, "test", 2)
+
+    def test_trial_preserves_archive_and_is_invalidated_on_change(self):
+        folder = self.root / "docs/试读"
+        folder.mkdir(parents=True)
+        state = self.p / "chapter_state.json"
+        state.write_text('{"last_completed_chapter":1,"next_chapter_number":2}')
+        before = state.read_bytes()
+        self.assertIsNone(trial_number(self.root, self.p, "test"))
+        spec = {"book_id": "test", "chapter": 2, "versions": [
+            {"file": "a.md", "label": "first"}, {"file": "b.md", "label": "second"}]}
+        manifest = folder / "test-0002.json"
+        manifest.write_text(json.dumps(spec))
+        for f in ("a.md", "b.md"):
+            (folder / f).write_text("# 第 2 章 测试\n\n" + f, encoding="utf8")
+        self.assertEqual(trial_number(self.root, self.p, "test"), 2)
+        packet = prepare(self.root, self.p, "test", 2)
+        self.assertEqual(packet["mode"], "trial")
+        self.assertNotIn("first", str(packet))
+        packet["ratings"] = {k: "相当" for k in DIMENSIONS}
+        self.assertEqual(vote(self.root, self.p, "test", packet)["total"], 1)
+        self.assertEqual(before, state.read_bytes())
+        self.assertFalse(list((self.p / "chapters").glob("0002-*")))
+        (folder / "a.md").write_text("# 第 2 章 测试\n\n新内容", encoding="utf8")
+        with self.assertRaisesRegex(ValueError, "变化"):
+            vote(self.root, self.p, "test", packet)
+        spec["versions"][0]["file"] = "../a.md"
+        manifest.write_text(json.dumps(spec))
+        self.assertIsNone(trial_number(self.root, self.p, "test"))

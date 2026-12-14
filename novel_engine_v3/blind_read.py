@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import secrets
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -17,10 +18,53 @@ def _digest(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def trial_pair(root, book_id, chapter):
+    """Only files named in the matching local trial manifest can be previewed."""
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+", book_id):
+        return None
+    home = (root / "docs/试读").resolve()
+    spec = read_object(home / f"{book_id}-{chapter:04d}.json")
+    versions = spec.get("versions")
+    if (spec.get("book_id") != book_id or spec.get("chapter") != chapter
+            or not isinstance(versions, list) or len(versions) != 2):
+        return None
+    texts, labels = [], []
+    for version in versions:
+        if not isinstance(version, dict):
+            return None
+        name, label = version.get("file"), version.get("label")
+        if (not isinstance(name, str) or Path(name).name != name or not name.endswith(".md")
+                or not isinstance(label, str) or not label.strip() or label == "相当"):
+            return None
+        file = home / name
+        if not file.is_file() or file.resolve().parent != home:
+            return None
+        heading = file.read_text(encoding="utf-8-sig").partition("\n")[0]
+        if not re.match(rf"^#\s*第\s*{chapter}\s*章\s+", heading):
+            return None
+        texts.append(chapter_narrative_text(file))
+        labels.append(label)
+    if not all(texts) or texts[0] == texts[1] or labels[0] == labels[1]:
+        return None
+    return ("独立试稿", *texts, *labels)
+
+
+def trial_number(root, project, book_id):
+    state = read_object(project / "chapter_state.json")
+    number = int(state.get("last_completed_chapter", 0)) + 1
+    if (number != state.get("next_chapter_number") or list((project / "chapters").glob(f"{number:04d}-*.md"))):
+        return None
+    return number if trial_pair(root, book_id, number) else None
+
+
 def pairs(root, project, book_id, chapter):
     state = read_object(project / "chapter_state.json")
     if not 0 < chapter <= int(state.get("last_completed_chapter", 0)):
-        raise ValueError("只能试读已归档章节")
+        if chapter == trial_number(root, project, book_id):
+            pair = trial_pair(root, book_id, chapter)
+            if pair:
+                return {"trial": pair}
+        raise ValueError("该章未归档或没有可对照的独立试稿")
     files = list((project / "chapters").glob(f"{chapter:04d}-*.md"))
     if len(files) != 1:
         raise ValueError("本章正文缺失或有多个版本")
@@ -89,7 +133,7 @@ def prepare(root, project, book_id, chapter, mode=""):
 
 def vote(root, project, book_id, payload):
     chapter, mode = int(payload["chapter"]), payload.get("mode")
-    if mode not in ("dialogue", "chapter"):
+    if mode not in ("dialogue", "chapter", "trial"):
         raise ValueError("试读类型无效")
     pair = pairs(root, project, book_id, chapter).get(mode)
     if not pair:

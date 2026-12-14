@@ -5,6 +5,7 @@ import "./BlindReading.css";
 export default function BlindReading({ book }) {
   const last = Math.max(0, book.next_chapter_number - 1);
   const [chapter, setChapter] = useState(last);
+  const [trial, setTrial] = useState(null);
   const [mode, setMode] = useState("");
   const [revision, setRevision] = useState(0);
   const [pair, setPair] = useState(null);
@@ -13,6 +14,17 @@ export default function BlindReading({ book }) {
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    api("/api/blind-reading/trial?" + new URLSearchParams({ book_id:book.id }), {signal:controller.signal})
+      .then(result => {
+        if (!controller.signal.aborted) {
+          setTrial(result.number);
+          if (!last && result.number) setChapter(result.number);
+        }
+      }).catch(e => { if (!controller.signal.aborted) setError(e.message); });
+    return () => controller.abort();
+  }, [book.id, last]);
   useEffect(() => {
     const controller = new AbortController();
     setPair(null); setRatings({}); setNote(""); setResult(null); setError("");
@@ -41,8 +53,9 @@ export default function BlindReading({ book }) {
       <div className="panel-head">
         <div><p className="eyebrow">BLIND READING</p><h2>双稿盲读</h2></div>
         <div className="arc-filter">
-          {!!last && <select aria-label="试读章节" value={chapter} disabled={busy}
+          {(!!last || !!trial) && <select aria-label="试读章节" value={chapter} disabled={busy}
             onChange={e => { setChapter(Number(e.target.value)); setMode(""); }}>
+            {trial && <option value={trial}>第 {trial} 章 · 未归档试稿</option>}
             {Array.from({ length: last }, (_, i) => <option key={i} value={last-i}>第 {last-i} 章</option>)}
           </select>}
           {!!pair?.options.length && <select aria-label="对照范围" disabled={busy} value={pair.mode}
@@ -53,7 +66,9 @@ export default function BlindReading({ book }) {
         </div>
       </div>
       <p className="arc-foot">同一章的两个版本随机排列。提交四项判断后揭晓出处。选择和备注仅保存在本机，不会改稿、发布或写入作者经验。切换章节或重新抽签会清空未提交的选择。</p>
-      {!last ? <p>本书还没有归档章节。</p> : !pair && !error ? <p>正在准备两份稿件…</p> :
+      {!!trial && <p className="arc-foot">{chapter === trial ? "正在对照两份独立试稿，不会推进正式章节。" :
+        "另有第 " + trial + " 章未归档试稿，可在上方切换。"}</p>}
+      {!last && !trial ? <p>本书还没有归档章节。</p> : !pair && !error ? <p>正在准备两份稿件…</p> :
         pair && !pair.options.length ? <p>本章缺少可对照的不同版本，请选择其他章节。</p> : null}
       {!pair && error && <p role="alert">{error}</p>}
     </section>

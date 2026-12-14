@@ -929,6 +929,12 @@ class AppHandler(BaseHTTPRequestHandler):
                     self.send_json({**rhythm.report(project, through), "last": last,
                                     "board": opportunities(arcs, through + 1), "warnings": arcs["warnings"]})
                 return
+            if parsed.path == "/api/blind-reading/trial":
+                from novel_engine_v3.blind_read import trial_number
+                book_id = parse_qs(parsed.query).get("book_id", [""])[0]
+                project = project_for(registered_book(book_id))
+                self.send_json({"number": trial_number(ROOT, project, book_id)})
+                return
             if parsed.path == "/api/blind-reading":
                 from novel_engine_v3.blind_read import prepare
                 query = parse_qs(parsed.query)
