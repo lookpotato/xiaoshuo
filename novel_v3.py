@@ -16,6 +16,7 @@ from pathlib import Path
 from datetime import datetime
 
 from novel_engine_v3 import AuthorEngine, V3ValidationError
+from novel_engine_v3.local_edits import anchors, apply_edits
 from novel_engine_v3.engine import WORKFLOW, LEGACY_WORKFLOW
 from novel_stage_pipeline import plan_path
 from novel_reader_gate import narrative_sha256
@@ -182,9 +183,10 @@ def execute(prompt: Path, output: Path, run_dir: Path, *, capture_candidate: boo
     # Keep the subprocess outside the repository.  It can read/write only the
     # explicitly added project and run directories, so project-level Git and
     # publishing instructions cannot hijack an internal creative stage.
-    isolated_cwd = Path(tempfile.mkdtemp(prefix="xiaoshuo-v3-"))
     manifest_path = run_dir / "manifest.json"
     book_id = json.loads(manifest_path.read_text(encoding="utf-8-sig")).get("book_id") if manifest_path.is_file() else None
+    source = (run_dir / "candidate.md").read_bytes() if capture_candidate else None
+    isolated_cwd = Path(tempfile.mkdtemp(prefix="xiaoshuo-v3-"))
     started = time.monotonic()
     success = False
     try:
@@ -207,6 +209,15 @@ def execute(prompt: Path, output: Path, run_dir: Path, *, capture_candidate: boo
         if result.returncode:
             raise V3ValidationError(f"阶段失败：{prompt.name}，退出码 {result.returncode}")
         if capture_candidate:
+            candidate = run_dir / "candidate.md"
+            if candidate.read_bytes() != source:
+                raise V3ValidationError("编辑期间原稿有变化，已保留新版本")
+            if output.name.endswith(".edits.json"):
+                review = json.loads((run_dir / "reader_review.json").read_text(encoding="utf-8-sig"))
+                revised = apply_edits(candidate.read_text(encoding="utf-8-sig"), review,
+                                      output.read_text(encoding="utf-8-sig"))
+                output = output.with_suffix(".md")
+                output.write_text(revised, encoding="utf-8")
             accept_deep_edit(run_dir, output)
 
         success = True
@@ -350,10 +361,17 @@ def review_and_archive(run: Path, project: Path, chapter: int) -> Path:
     baseline = run / "repair_baseline.json"
     overview = run / "approved_overview.md"
     revision = hashlib.sha256(overview.read_bytes()).hexdigest() if overview.exists() else ""
-    budget = json.loads(baseline.read_text()) if baseline.exists() else {"revision": revision, "start": 0}
-    if budget["revision"] != revision:
-        budget = {"revision": revision, "start": len(history)}
-    if not baseline.exists() or json.loads(baseline.read_text()) != budget:
+    try:
+        prior = json.loads(baseline.read_text()) if baseline.exists() else None
+    except ValueError:
+        prior = None
+    budget = {"revision": revision, "start": 0}
+    if isinstance(prior, dict) and isinstance(prior.get("revision"), str):
+        if prior["revision"] != revision:
+            budget["start"] = len(history)
+        elif type(prior.get("start")) is int and 0 <= prior["start"] <= len(history):
+            budget["start"] = prior["start"]
+    if prior != budget:
         temporary = baseline.with_suffix(".tmp")
         temporary.write_text(json.dumps(budget), encoding="ascii")
         temporary.replace(baseline)
@@ -362,18 +380,27 @@ def review_and_archive(run: Path, project: Path, chapter: int) -> Path:
         if not review["blocking"]:
             break
         attempt = max(history, default=0) + index + 1
+        if binding.read_text() != digest():
+            raise V3ValidationError("审读后候选稿发生变化，请重新审读")
         saved_review = run / f"reader_review.before_repair.{attempt}.json"
         shutil.copy2(review_path, saved_review)
         shutil.copy2(candidate, run / f"candidate.before_repair.{attempt}.md")
         repair_prompt = run / f"repair.{attempt}.md"
-        repair_output = run / f"repair.{attempt}.result.md"
+        local = anchors(candidate.read_text(encoding="utf-8-sig"), review)
+        repair_output = run / (f"repair.{attempt}.edits.json" if local else f"repair.{attempt}.result.md")
+        response_format = (
+            '只输出 JSON 数组 [{"old":"候选稿中的原片段","new":"改后的片段"}]，不要代码围栏。'
+            "每段完整包含至少一条 blocking 原句，全部阻塞都要覆盖。原文须逐字唯一，可连同前后各至多100字，"
+            "多处相邻原句可合并，间隔超过200字须分开。片段不得重叠，不改标题，每段增幅至多150字，可删句。"
+            if local else "只输出完整修订后的 Markdown 章节，从 `# 标题` 开始，不加说明或代码围栏。"
+        )
         repair_prompt.write_text(
             "# 阻塞问题返修\n\n"
             f"读取 `{run / 'candidate.md'}`、`{saved_review}` 和 `{project / 'world.md'}`。\n"
             "只处理读者检查的 blocking 问题，保持人物选择、已发生事件和其他正文不变。"
             "若设备状态造成因果冲突，须让动作和物理状态前后一致，不要凭空添加新能力。\n\n"
-            "不要调用工具修改任何文件。最终回复只输出完整修订后的 Markdown 章节，"
-            "从 `# 标题` 开始，不加说明或代码围栏。程序会校验并一次性替换候选稿。\n",
+            "若问题是重复交代，优先删去已演过的信息，核对下一人的反应仍能接上，不要改成另一组流程问答。"
+            "不要调用工具修改任何文件。" + response_format + "\n",
             encoding="utf-8",
         )
         execute(repair_prompt, repair_output, run, capture_candidate=True)
