@@ -85,7 +85,7 @@ export default function StoryThreads({ book }) {
       {error && <p role="alert">{error}</p>}
       {!data && !error && <p role="status">正在核对正文版本…</p>}
       {data && <p className="arc-foot" role="status">截至第 {data.through} 章，{data.linked} 章有记录 · {open} 条未结 · {arcs.length - open} 条已兑现。参与事件不代表知晓全部内情。</p>}
-      {!!data?.warnings.length && <details className="arc-warning"><summary>有 {data.warnings.length} 章需复核，已排除失效记录</summary>
+      {!!data?.warnings.length && <details className="arc-warning"><summary>有 {data.warnings.length} 项需复核，已排除失效记录</summary>
         {data.warnings.map(w => <p key={w}>{w}</p>)}</details>}
     </div>
     {data && <div className="arc-layout">

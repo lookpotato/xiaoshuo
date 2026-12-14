@@ -55,6 +55,10 @@ def timeline(project: Path, before: int):
             sources[int(number)].append(path)
     seeds = read_object(project / "story_threads.json").get("chapters", {})
     history, warnings, active = defaultdict(list), [], {}
+    if isinstance(seeds, dict):
+        for key in seeds:
+            if str(key).isdecimal() and 0 < int(key) < before and int(key) not in sources:
+                warnings.append(f"第{key}章缺少正文，无法核对历史记录")
     for n, paths in sorted(sources.items()):
         review = read_object(project / "chapter_reviews" / f"{n:04d}.json")
         entry = review if "story_events" in review else (seeds.get(str(n)) if isinstance(seeds, dict) else None)
@@ -66,8 +70,24 @@ def timeline(project: Path, before: int):
             stat = paths[0].stat()
             body, digest = _version(paths[0], stat.st_mtime_ns, stat.st_size, stat.st_ctime_ns)
             if digest != entry.get("narrative_sha256"):
-                raise ValueError("正文版本已变")
-            events = entry.get("story_events")
+                # Alternate citations are allowed only in the curated backfill.
+                variants = entry.get("versions") if entry is not review else None
+                if not isinstance(variants, dict) or digest not in variants:
+                    raise ValueError("正文版本已变")
+                events = variants[digest]
+            else:
+                events = entry.get("story_events")
+            if isinstance(events, list) and len(events) <= 12:
+                # A missing predecessor on one arc must not suppress unrelated events.
+                valid = []
+                for event in events:
+                    if (isinstance(event, dict) and isinstance(event.get("thread"), str)
+                            and event.get("status") in ("推进", "兑现", "重开")
+                            and event["thread"] not in active):
+                        warnings.append(f"第{n}章《{event['thread']}》缺少前序记录，已跳过该项")
+                    else:
+                        valid.append(event)
+                events = valid
             check_events(events, body, active)
         except (ValueError, OSError) as exc:
             warnings.append(f"第{n}章已跳过：{exc}")

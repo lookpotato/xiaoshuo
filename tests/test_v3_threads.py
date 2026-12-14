@@ -77,3 +77,28 @@ class ThreadTests(unittest.TestCase):
             library(self.p, 22)
         with self.assertRaises(ValueError):
             library(self.p, 1, "x" * 65)
+
+    def test_version_specific_citation_only_for_known_backfill(self):
+        review = self.p / "chapter_reviews/0001.json"
+        seed = json.loads(review.read_text())
+        review.unlink()
+        body = self.p / "chapters/0001-abc.md"
+        body.write_text("她想不起拍摄年份。", encoding="utf8")
+        other = dict(self.event, quote="她想不起拍摄年份。")
+        seed["versions"] = {narrative_sha256(body): [other]}
+        (self.p / "story_threads.json").write_text(json.dumps({"chapters": {"1": seed}}))
+        self.assertEqual(current(timeline(self.p, 2))["原片"]["quote"], other["quote"])
+        body.write_text("改过了。她想不起拍摄年份。", encoding="utf8")
+        self.assertFalse(current(timeline(self.p, 2)))
+        body.unlink()
+        self.assertIn("缺少正文", timeline(self.p, 2)["warnings"][0])
+
+    def test_missing_predecessor_does_not_hide_independent_thread(self):
+        (self.p / "chapters/0001-abc.md").unlink()
+        p = self.p / "chapter_reviews/0009.json"
+        data = json.loads(p.read_text())
+        data["story_events"].append(dict(self.event, thread="另一张照片"))
+        p.write_text(json.dumps(data))
+        index = timeline(self.p, 10)
+        self.assertEqual(list(current(index)), ["另一张照片"])
+        self.assertEqual(len(index["warnings"]), 1)
