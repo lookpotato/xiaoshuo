@@ -138,3 +138,12 @@ body{background:var(--paper)}
 .next-title{font-weight:500}
 .compose-head h2{overflow-wrap:anywhere}
 @media(max-width:620px){.compose-head h2{width:100%}.plan-hint{font-size:14px}}
+
+.reader-dialog.immersive{margin:0;width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0}
+.reader-dialog .reader-content{max-width:830px;margin:auto;overflow-wrap:anywhere}
+.reader-dialog .reader-head{align-items:center;gap:10px;flex-wrap:wrap;background:#fffefa;padding:14px 22px}
+.reader-dialog .reader-head h2{margin:0;font-size:18px}
+.read-options{display:flex;align-items:center;gap:16px;margin-left:auto}
+.read-options .link{min-width:28px;font-size:14px}
+.reader-dialog.immersive .read-tools,.reader-dialog.immersive .reader-head{padding-inline:max(24px,calc((100% - 830px)/2))}
+@media(max-width:620px){.reader-dialog .reader-head{padding:10px 16px}.reader-dialog .reader-head h2{width:100%;font-size:16px}.read-options{width:100%;justify-content:space-between}.reader-content{padding:12px 20px 44px}}

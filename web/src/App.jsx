@@ -172,14 +172,55 @@ function ValidationPanel({ validation }) {
   return <article className="panel gate-panel"><div className="panel-head"><div><p className="eyebrow">QUALITY</p><h2>校验信息</h2></div></div><div className="gate-details">{validation.ok ? <div className="gate-ok">当前项目校验通过</div> : validation.errors.map((error, index) => <div className="gate-error" key={`${index}-${error}`}>{error}</div>)}</div></article>;
 }
 
-function ReaderDialog({ chapter, onClose, navigate, book, onOpen }) {
+function ReaderDialog({chapter, onClose, navigate, book, onOpen}) {
   const ref = useRef(null);
-  useEffect(() => { if (chapter && ref.current && !ref.current.open) ref.current.showModal(); if (!chapter && ref.current?.open) ref.current.close(); }, [chapter]);
-  useEffect(()=>{ref.current?.scrollTo(0,0);ref.current?.querySelector("article")?.scrollTo(0,0)},[chapter]);
+  const [font,setFont] = useState(()=>{
+    const saved=Number(localStorage.getItem("reader.font"));
+    return saved>=14 && saved<=26 ? saved : 17;
+  });
+  const [focus,expand] = useState(false);
   const lines = chapter?.content.split(/\r?\n/) || [];
-  return <dialog className="reader-dialog" ref={ref} onClose={onClose} onClick={(event) => event.target === ref.current && onClose()}><div className="reader-head"><div><p className="eyebrow">CHAPTER READER</p><h2>{lines[0]?.replace(/^#\s*/, "") || "章节"}</h2></div><button className="icon-button" aria-label="关闭" onClick={onClose}>×</button></div><article className="reader-content">{lines.slice(1).filter((line) => line.trim()).map((line, index) => <p key={index}>{line.replace(/^#+\s*/, "")}</p>)}</article>{chapter && <footer className="read-tools"><button className="link" disabled={!book.chapters.some(c=>c.number===chapter.number-1)} onClick={()=>onOpen(book.id,chapter.number-1)}>上一章</button>
-    <button className="link" onClick={()=>navigate("reader-feedback",chapter.number)}>编辑与历史版本</button>
-    <button className="link" disabled={!book.chapters.some(c=>c.number===chapter.number+1)} onClick={()=>onOpen(book.id,chapter.number+1)}>下一章</button></footer>}</dialog>;
+  const canStep = delta => book.chapters.some(c=>c.number===chapter?.number+delta);
+  const step = delta => { if(canStep(delta))onOpen(book.id,chapter.number+delta); };
+  function resize(size){
+    localStorage.setItem("reader.font",String(size));
+    setFont(size);
+  }
+  useEffect(()=>{
+    const el=ref.current;
+    if (!chapter) {
+      if(el.open)el.close();
+      expand(false);
+      return;
+    }
+    if (!el.open)el.showModal();
+    el.scrollTo(0,0);
+  },[chapter]);
+  return <dialog className={"reader-dialog"+(focus?" immersive":"")} ref={ref} aria-labelledby="reader-title"
+    onCancel={onClose} onClick={event=>{if(event.target===ref.current)onClose()}}
+    onKeyDown={e=>{
+      if(e.shiftKey||e.ctrlKey||e.altKey||e.metaKey||e.repeat)return;
+      if(e.key==="ArrowLeft")step(-1);
+      if(e.key==="ArrowRight")step(1);
+    }}>
+    <div className="reader-head">
+      <h2 id="reader-title">{lines[0]?.replace(/^#\s*/, "") || "章节"}</h2>
+      <div className="read-options">
+        <button className="link" aria-label="减小字号" disabled={font<=14} onClick={()=>resize(font-1)}>A−</button>
+        <button className="link" aria-label="增大字号" disabled={font>=26} onClick={()=>resize(font+1)}>A＋</button>
+        <button className="link" onClick={()=>expand(v=>!v)}>{focus?"退出专注":"专注阅读"}</button>
+        <button className="icon-button" aria-label="关闭" onClick={onClose}>×</button>
+      </div>
+    </div>
+    <article className="reader-content" style={{fontSize:font}}>
+      {lines.slice(1).filter(line=>line.trim()).map((line,i)=><p key={i}>{line.replace(/^#+\s*/,"")}</p>)}
+    </article>
+    {chapter && <footer className="read-tools">
+      <button className="link" disabled={!canStep(-1)} onClick={()=>step(-1)}>上一章</button>
+      <button className="link" onClick={()=>navigate("reader-feedback",chapter.number)}>编辑与历史版本</button>
+      <button className="link" disabled={!canStep(1)} onClick={()=>step(1)}>下一章</button>
+    </footer>}
+  </dialog>;
 }
 
 export default function App() {
@@ -216,7 +257,15 @@ export default function App() {
     } catch (error) { setNotice(error.message); }
   }
 
-  async function openChapter(bookId, number) { try { setChapter(await api(`/api/chapter?book_id=${encodeURIComponent(bookId)}&number=${number}`)); } catch (error) { setNotice(error.message); } }
+  const readToken=useRef(0);
+  async function openChapter(bookId,number){
+    const token=++readToken.current;
+    try {
+      const next=await api("/api/chapter?"+new URLSearchParams({book_id:bookId,number}));
+      if(token===readToken.current)setChapter(next);
+    } catch(error){if(token===readToken.current)setNotice(error.message)}
+  }
+  function closeChapter(){readToken.current++;setChapter(null);}
   async function deleteChapterTail(targetBook, targetChapter) {
     const affected = targetBook.chapters.filter((item) => item.number >= targetChapter.number).sort((a, b) => a.number - b.number);
     const range = affected.length > 1 ? `第 ${affected[0].number}—${affected[affected.length - 1].number} 章` : `第 ${targetChapter.number} 章`;
@@ -244,7 +293,7 @@ export default function App() {
   const navigate = (page, number=null, nextBook=null) => {
     if(unsaved() && !window.confirm("有修改尚未保存。确定离开并放弃修改吗？")) return;
     if(nextBook)setSelectedBookId(nextBook);
-    setChapter(null); setView(page); setTarget(number); toggleTools(false); showDetails(false);
+    closeChapter(); setView(page); setTarget(number); toggleTools(false); showDetails(false);
     window.scrollTo(0,0);
   };
   if (!data || !book) return <div className="loading-screen"><div className="brand-mark">番</div><p>{notice || "正在连接小说项目……"}</p><button className="link" onClick={()=>loadOverview()}>重新连接</button></div>;
@@ -295,7 +344,7 @@ export default function App() {
       : (view==="human-draft" || view==="chapter-analysis") ? <HumanDraftWorkspace {...shared} mode={view==="chapter-analysis"?"analysis":"experiment"}/>
       : <SettingsWorkspace scope={view==="system-settings"?"system":"book"} books={data.books} bookId={book.id} onBookChange={setSelectedBookId} onNotice={setNotice} onSaved={()=>loadOverview()}/>}
     </main></div>
-    <ReaderDialog chapter={chapter} onClose={()=>setChapter(null)} navigate={navigate} book={book} onOpen={openChapter}/>
+    <ReaderDialog chapter={chapter} onClose={closeChapter} navigate={navigate} book={book} onOpen={openChapter}/>
     <div className={`toast ${notice ? "show":""}`} role="status">{notice}</div>
   </>;
 }
