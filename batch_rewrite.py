@@ -101,7 +101,7 @@ def prepare_workspace(engine: AuthorEngine, book_id: str, start: int, last: int)
         source = chapter_path(project, number)
         shutil.copy2(source, originals / source.name)
         chapter_path(stage, number).unlink()
-        for directory in ("chapter_plans", "reader_checks", "dialogue_reviews", "literary_reviews", "module_plans", "module_reports"):
+        for directory in ("chapter_plans", "chapter_reviews", "reader_checks", "dialogue_reviews", "literary_reviews", "module_plans", "module_reports"):
             for artifact in (stage / directory).glob(f"{number:04d}.*"):
                 artifact.unlink()
         shutil.rmtree(stage / "character_threads" / f"{number:04d}", ignore_errors=True)
@@ -132,7 +132,7 @@ def _managed_paths(project: Path, start: int, last: int) -> set[Path]:
     for number in range(start, last + 1):
         for source in (project / "chapters").glob(f"{number:04d}-*.md"):
             paths.add(source.relative_to(project))
-        for directory in ("chapter_plans", "reader_checks", "dialogue_reviews", "literary_reviews", "module_plans", "module_reports"):
+        for directory in ("chapter_plans", "chapter_reviews", "reader_checks", "dialogue_reviews", "literary_reviews", "module_plans", "module_reports"):
             for source in (project / directory).glob(f"{number:04d}.*"):
                 paths.add(source.relative_to(project))
         thread = project / "character_threads" / f"{number:04d}"
@@ -279,7 +279,7 @@ def run(book_id: str, start: int, *, resume_work: Path | None = None) -> Path:
             print(f"批量重写：正在处理第 {number}/{last} 章；参考原文 {original.name}", flush=True)
             if not (prepared / "candidate.md").is_file():
                 workflow = json.loads((prepared / "manifest.json").read_text(encoding="utf-8-sig"))["workflow"]
-                for step in workflow[:-1]:
+                for step in workflow[:workflow.index("reader")]:
                     execute(prepared / f"{step}.md", prepared / f"{step}.result.md", prepared,
                             capture_candidate=step == "deep_edit")
                     if step == "director":

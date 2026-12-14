@@ -42,6 +42,25 @@ class BatchRewriteTests(unittest.TestCase):
             self.assertEqual(len(list((project / "chapters").glob("*.md"))), 3)
             self.assertNotIn("旧二三", (stage / "continuity_ledger.md").read_text(encoding="utf-8"))
 
+    def test_reviews_follow_their_chapter_versions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            project = self.make_book(root)
+            reviews = project / "chapter_reviews"
+            reviews.mkdir()
+            (reviews / "0001.json").write_text("first")
+            (reviews / "0002.json").write_text("before")
+            with patch.object(batch_rewrite, "WORK_ROOT", root / ".batch_rewrites"):
+                work, stage = batch_rewrite.prepare_workspace(FakeEngine(root, project), "book", 2, 3)
+            self.assertFalse((stage / "chapter_reviews/0002.json").exists())
+            for n in (2, 3):
+                (stage / f"chapters/{n:04d}-new.md").write_text("new")
+                (stage / f"chapter_reviews/{n:04d}.json").write_text("after")
+            batch_rewrite.install(project, stage, work, 2, 3)
+            self.assertEqual((reviews / "0001.json").read_text(), "first")
+            self.assertEqual((reviews / "0002.json").read_text(), "after")
+            self.assertEqual((work / "before/chapter_reviews/0002.json").read_text(), "before")
+
     def test_install_backs_up_and_replaces_tail_only(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

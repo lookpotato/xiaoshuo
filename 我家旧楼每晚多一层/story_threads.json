@@ -1,0 +1,293 @@
+{
+  "chapters": {
+    "1": {
+      "chapter_number": 1,
+      "narrative_sha256": "9f8ed50e07f6caec421df873509aa72429086153553524843dbf6ad237f3e471",
+      "story_events": [
+        {
+          "thread": "六零三漏水",
+          "kind": "认知",
+          "status": "埋下",
+          "people": [
+            "田小雨"
+          ],
+          "change": "田小雨准备为漏水找房东。",
+          "quote": "明早我还得跟房东吵那块漏水的板子。"
+        }
+      ]
+    },
+    "3": {
+      "chapter_number": 3,
+      "narrative_sha256": "fdd0883ccc33206b7943ebeeda8bf95eaefd7341d3c71cad7fe75b0d458b3585",
+      "story_events": [
+        {
+          "thread": "八楼绿门",
+          "kind": "伏笔",
+          "status": "埋下",
+          "people": [
+            "刘桂芳"
+          ],
+          "change": "刘桂芳觉得磨痕像自家的旧门，记忆未经核实。",
+          "quote": "门下边磨露的木头，像我家以前的门。我记不准。"
+        }
+      ]
+    },
+    "4": {
+      "chapter_number": 4,
+      "narrative_sha256": "909400ca1bb8f2beff4122e7c184c5bbc22bb104ba69e570af7e050778732142",
+      "story_events": [
+        {
+          "thread": "郭玉兰的收条",
+          "kind": "伏笔",
+          "status": "埋下",
+          "people": [
+            "刘桂芳",
+            "郭冬梅"
+          ],
+          "change": "郭冬梅追问刘桂芳为什么保管这张纸。",
+          "quote": "郭冬梅没碰杯子：“刘姨，这张纸为什么一直在您这里？”"
+        }
+      ]
+    },
+    "10": {
+      "chapter_number": 10,
+      "narrative_sha256": "f645edd7f080b3d8a9063ee908f06998f40faf33fbd4c5d5db0dc9f2b8638314",
+      "story_events": [
+        {
+          "thread": "十一楼门牌",
+          "kind": "认知",
+          "status": "埋下",
+          "people": [
+            "田小雨"
+          ],
+          "change": "田小雨从楼外能数到十一层，看不清门牌。",
+          "quote": "数到十一。十楼那扇亮窗没消失，顶上又多了一排，她看得清接缝，却看不见门牌。"
+        }
+      ]
+    },
+    "11": {
+      "chapter_number": 11,
+      "narrative_sha256": "9e328a41a4dbe2aba0785dfb33b1e0903a544c7a217040bd0d4318439c049f2f",
+      "story_events": [
+        {
+          "thread": "十一楼门牌",
+          "kind": "认知",
+          "status": "推进",
+          "people": [
+            "田可可"
+          ],
+          "change": "门牌写着孩子的名字，不能据此断言她要住进去。",
+          "quote": "左手的门牌上刻着田可可三个字。"
+        }
+      ]
+    },
+    "12": {
+      "chapter_number": 12,
+      "narrative_sha256": "4397c5cab47e71edcc0e6250fec4995d5072dd13f78355db92bf9646104c3d0e",
+      "story_events": [
+        {
+          "thread": "十一楼门牌",
+          "kind": "认知",
+          "status": "兑现",
+          "people": [
+            "田可可",
+            "田小雨"
+          ],
+          "change": "可可看过门牌后选择不进门，门牌由来仍然不明。",
+          "quote": "“我看到了。”她说，“不进去了。”"
+        }
+      ]
+    },
+    "17": {
+      "chapter_number": 17,
+      "narrative_sha256": "19c81392305b2a695a466c4152b076f741e886cf4e6c09d1e6efec3011f4b943",
+      "story_events": [
+        {
+          "thread": "六零三漏水",
+          "kind": "认知",
+          "status": "推进",
+          "people": [
+            "周寻",
+            "田小雨"
+          ],
+          "change": "周寻电话告知田小雨旧接口漏水，正在临时止漏。",
+          "quote": "他说师傅从墙里找到了漏水的旧接口，这一路水关了，正在做临时止漏。"
+        }
+      ]
+    },
+    "19": {
+      "chapter_number": 19,
+      "narrative_sha256": "346e196d27b2bd0172fc113a4319d1e60b17e66ec654e79c38b1c8ca1ffcc15e",
+      "story_events": [
+        {
+          "thread": "六零三漏水",
+          "kind": "认知",
+          "status": "推进",
+          "people": [
+            "周寻"
+          ],
+          "change": "纸上未见新水痕，不足以保证房子已可入住。",
+          "quote": "师傅把纸掀开给周寻看，纸面没有新洇出的边。"
+        }
+      ]
+    },
+    "20": {
+      "chapter_number": 20,
+      "narrative_sha256": "1998900a03364892fa18eec485e3bac90093149baef49bd16ca51449b8c59872",
+      "story_events": [
+        {
+          "thread": "停租与旅舍费用",
+          "kind": "承诺",
+          "status": "埋下",
+          "people": [
+            "蒋福安",
+            "田小雨"
+          ],
+          "change": "蒋福安口头承诺抵租和承担旅舍费用，付款进度须查后文。",
+          "quote": "“之前付的房租，住不了的日子往后抵。”蒋福安说，“旅舍我出，住到这边能住为止。”"
+        }
+      ]
+    },
+    "22": {
+      "chapter_number": 22,
+      "narrative_sha256": "d3748acf076e962419cb1b81687fec32b1700bc73c62f325ff22c7076709a51b",
+      "story_events": [
+        {
+          "thread": "椅背姓名",
+          "kind": "伏笔",
+          "status": "埋下",
+          "people": [
+            "周寻",
+            "郭冬梅",
+            "齐岩"
+          ],
+          "change": "周寻看见郭冬梅和齐岩的名字，不能推定齐岩看见过。",
+          "quote": "周寻看清上面的字，是“郭冬梅”。再往里，他还看见“齐岩”。"
+        }
+      ]
+    },
+    "23": {
+      "chapter_number": 23,
+      "narrative_sha256": "f0fd3f2bceef9b57f6a71b686cec0bf7fba26a4416c814096f4226c268201878",
+      "story_events": [
+        {
+          "thread": "郭玉兰的收条",
+          "kind": "伏笔",
+          "status": "推进",
+          "people": [
+            "郭冬梅",
+            "刘桂芳"
+          ],
+          "change": "郭冬梅指出原表与实际居住矛盾，追问刘桂芳见过母亲的往事。",
+          "quote": "“原表说退了，人却住在这儿。”郭冬梅用指尖按住翘起的纸角，“这张收条上是我妈的名字。上回你说见过她，后来怎么不说了？”"
+        }
+      ]
+    },
+    "25": {
+      "chapter_number": 25,
+      "narrative_sha256": "88b22bf78ea2aa792aff5fe3b31e7db36e3f1baeb14487fcb01eb08392266b55",
+      "story_events": [
+        {
+          "thread": "窗后的求助者",
+          "kind": "伏笔",
+          "status": "埋下",
+          "people": [
+            "周寻"
+          ],
+          "change": "有人把手贴在窗上。",
+          "quote": "窗没有打开，贴在上面的手也没落下。"
+        },
+        {
+          "thread": "待核者去向",
+          "kind": "伏笔",
+          "status": "埋下",
+          "people": [
+            "唐曼"
+          ],
+          "change": "唐曼让警员继续查最后见面时间。",
+          "quote": "她让他继续查最后见面的时间，回头看向消防人员手里的窗位图。"
+        }
+      ]
+    },
+    "26": {
+      "chapter_number": 26,
+      "narrative_sha256": "c400fde3599107a996032e7c4606872dbf60f073cc967cfdf6074492dc637215",
+      "story_events": [
+        {
+          "thread": "窗后的求助者",
+          "kind": "伏笔",
+          "status": "兑现",
+          "people": [
+            "唐曼"
+          ],
+          "change": "医护接手获救者，不能以此证明所有人已找到。",
+          "quote": "唐曼点头。医护接稳他的胳膊，消防员才撤出手。"
+        }
+      ]
+    },
+    "27": {
+      "chapter_number": 27,
+      "narrative_sha256": "8433829011e9afe695ce7b9fcc9a3d9c44db469c19bc6237ed13183fd185a195",
+      "story_events": [
+        {
+          "thread": "待核者去向",
+          "kind": "伏笔",
+          "status": "推进",
+          "people": [
+            "唐曼"
+          ],
+          "change": "室内核查没有解决另一个人的去向。",
+          "quote": "室内未发现其他人，门外侧面没查清。这个人的下落仍待核。"
+        }
+      ]
+    },
+    "28": {
+      "chapter_number": 28,
+      "narrative_sha256": "ff49ed88306809688bda026c65addacc9d7c0ff77f8eb5bb32f2b8eda8a0a280",
+      "story_events": [
+        {
+          "thread": "待核者去向",
+          "kind": "伏笔",
+          "status": "推进",
+          "people": [
+            "唐曼"
+          ],
+          "change": "唐曼追问留线索的人是否还在附近，尚未写出答复。",
+          "quote": "留这条线索的人还在附近吗？"
+        },
+        {
+          "thread": "刘桂芳原片年份",
+          "kind": "认知",
+          "status": "埋下",
+          "people": [
+            "刘桂芳"
+          ],
+          "change": "刘桂芳记不准拍摄年份，原片不能为其他旧照定年。",
+          "quote": "哪年拍的，我记不准了。"
+        },
+        {
+          "thread": "旧梯拆除",
+          "kind": "认知",
+          "status": "埋下",
+          "people": [
+            "周寻",
+            "刘桂芳"
+          ],
+          "change": "旧梯已拆，不预设高处外门的成因。",
+          "quote": "“低处也核过了，和拆后照片一致。”房屋人员放下纸，“旧梯确实拆了。”"
+        },
+        {
+          "thread": "原片收好后同行",
+          "kind": "关系",
+          "status": "埋下",
+          "people": [
+            "刘桂芳",
+            "郭冬梅"
+          ],
+          "change": "郭冬梅等刘桂芳收妥原片再一起离开，不能由此推断两人已就旧事达成一致。",
+          "quote": "郭冬梅等她扣好包，两人一起往外走。"
+        }
+      ]
+    }
+  }
+}

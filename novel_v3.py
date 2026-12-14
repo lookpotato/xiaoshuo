@@ -16,6 +16,7 @@ from pathlib import Path
 from datetime import datetime
 
 from novel_engine_v3 import AuthorEngine, V3ValidationError
+from novel_engine_v3.threads import check_events, current, timeline
 from novel_engine_v3.local_edits import anchors, apply_edits
 from novel_engine_v3.engine import WORKFLOW, LEGACY_WORKFLOW
 from novel_stage_pipeline import plan_path
@@ -140,6 +141,8 @@ def save_chapter_review(run: Path, project: Path, chapter: int, final_path: Path
             "handoff_facts": continuity.get("handoff_facts", []),
         },
     }
+    if "story_events" in continuity:
+        review["story_events"] = continuity["story_events"]
     destination = project / "chapter_reviews" / f"{chapter:04d}.json"
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = destination.with_suffix(".tmp")
@@ -273,6 +276,13 @@ def archive_chapter(run: Path, project: Path, chapter: int) -> Path:
         delta = json.loads((run / "continuity_review.json").read_text(encoding="utf-8-sig"))
     else:
         delta = json.loads(delta_path.read_text(encoding="utf-8-sig")) if delta_path.is_file() else {}
+    if manifest_path.is_file():
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
+        if manifest.get("story_events_version") or "story_events" in delta:
+            try:
+                check_events(delta.get("story_events"), body, current(timeline(project, chapter)))
+            except ValueError as exc:
+                raise V3ValidationError(f"人物与伏笔接力校验失败：{exc}") from exc
     next_hook = str(delta.get("next_hook", "")).strip()
     unresolved = delta.get("unresolved", [])
     if isinstance(unresolved, list) and unresolved:
