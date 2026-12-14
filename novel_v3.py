@@ -16,6 +16,7 @@ from pathlib import Path
 from datetime import datetime
 
 from novel_engine_v3 import AuthorEngine, V3ValidationError
+from novel_engine_v3.archive_io import archive_lock, install
 from novel_engine_v3.threads import check_events, current, timeline
 from novel_engine_v3.local_edits import anchors, apply_edits
 from novel_engine_v3.engine import WORKFLOW, LEGACY_WORKFLOW
@@ -42,7 +43,7 @@ continuity_review.json 额外提供非空 handoff_facts 数组，每项结构为
 """
 
 
-def invalidate_future_planning(run: Path, project: Path, chapter: int) -> None:
+def invalidate_future_planning(run: Path, project: Path, chapter: int) -> list[tuple[Path, Path]]:
     """Preserve unfinished future derivatives outside the active book context."""
     targets = []
     for directory in ("chapter_plans", "character_threads", "human_guides"):
@@ -66,10 +67,11 @@ def invalidate_future_planning(run: Path, project: Path, chapter: int) -> None:
                 raise V3ValidationError(f"后续规划备份已存在，请检查：{target}")
             path.rename(target)
             saved.append((path, target))
-    except Exception:
+    except BaseException:
         for path, target in reversed(saved):
             target.rename(path)
         raise
+    return saved
 
 
 def validate_scene_seed(run: Path) -> None:
@@ -238,12 +240,20 @@ def execute(prompt: Path, output: Path, run_dir: Path, *, capture_candidate: boo
 
 
 def archive_chapter(run: Path, project: Path, chapter: int) -> Path:
+    with archive_lock(project):
+        return _archive_locked(run, project, chapter)
+
+
+def _archive_locked(run: Path, project: Path, chapter: int) -> Path:
     manifest_path = run / "manifest.json"
     chronology_state = None
+    clock = project / "timeline_state.json"
+    prior_clock = clock.read_bytes() if clock.exists() else None
+    source_bytes = (run / "candidate.md").read_bytes()
     if manifest_path.is_file():
         chronology_state = validate_unified_run(ROOT, run, project, chapter)
     candidate = run / "candidate.md"
-    text = candidate.read_text(encoding="utf-8-sig").strip()
+    text = source_bytes.decode("utf-8-sig").replace("\r\n", "\n").strip()
     lines = text.splitlines()
     if not lines or not lines[0].startswith("# "):
         raise V3ValidationError("候选稿缺少章节标题")
@@ -301,32 +311,48 @@ def archive_chapter(run: Path, project: Path, chapter: int) -> Path:
             ("已完成：" if item["status"] == "completed" else "待办：") + item["fact"].strip()
             for item in facts
         )
-        invalidate_future_planning(run, project, chapter)
         delta["next_hook"] = next_hook
         delta["unresolved"] = [item["fact"] for item in facts if item["status"] == "pending"]
-        if manifest_path.is_file():
-            (run / "continuity_review.json").write_text(
-                json.dumps(delta, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-            )
-    project.joinpath("chapters").mkdir(parents=True, exist_ok=True)
-    project.joinpath("drafts").mkdir(parents=True, exist_ok=True)
-    final_path.write_text(final, encoding="utf-8")
-    draft_path.write_text(final, encoding="utf-8")
-    if manifest_path.is_file():
-        save_chapter_review(run, project, chapter, final_path)
     state_path = project / "chapter_state.json"
-    state = json.loads(state_path.read_text(encoding="utf-8"))
+    prior_state = state_path.read_bytes()
+    state = json.loads(prior_state.decode("utf-8-sig"))
+    if (int(state.get("next_chapter_number", chapter)) != chapter
+            or int(state.get("last_completed_chapter", chapter - 1)) != chapter - 1):
+        raise V3ValidationError(f"书籍进度已变化，不能跳章或重复归档第 {chapter} 章")
     state["last_completed_chapter"] = max(int(state.get("last_completed_chapter", 0)), chapter)
     state["next_chapter_number"] = max(int(state.get("next_chapter_number", 1)), chapter + 1)
     state["last_uploaded_status"] = "not_uploaded"
     state["last_uploaded_at"] = None
     state["notes_for_next_chapter"] = next_hook.strip() or "请从本章结尾和未解决问题承接。"
     state["status"] = "ready"
-    state_path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    def encode(data):
+        return (json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf8")
+
+    # Stage the review and digest against the exact bytes we intend to install.
+    content = final.encode("utf8")
+    files = [(final_path, None, content),
+             (draft_path, draft_path.read_bytes() if draft_path.exists() else None, content)]
+    approved = (run / "approved_overview.md").is_file()
+    if manifest_path.is_file():
+        with tempfile.TemporaryDirectory(prefix="novel-archive-") as temp:
+            stage = Path(temp)
+            staged = stage / "chapter.md"
+            staged.write_bytes(content)
+            (stage / "reader_review.json").write_bytes((run / "reader_review.json").read_bytes())
+            (stage / "continuity_review.json").write_bytes(encode(delta))
+            review = save_chapter_review(stage, stage, chapter, staged)
+            target = project / "chapter_reviews" / review.name
+            files.append((target, target.read_bytes() if target.exists() else None, review.read_bytes()))
+        if approved:
+            source = run / "continuity_review.json"
+            files.append((source, source.read_bytes(), encode(delta)))
     if chronology_state is not None:
-        (project / "timeline_state.json").write_text(
-            json.dumps(chronology_state, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-        )
+        files.append((clock, prior_clock, encode(chronology_state)))
+    files.append((state_path, prior_state, encode(state)))
+    if candidate.read_bytes() != source_bytes:
+        raise V3ValidationError("候选稿在归档期间变化，请重新审读")
+    moved = invalidate_future_planning(run, project, chapter) if approved else []
+    install(files, moved)
     return final_path
 
 
