@@ -267,9 +267,12 @@ class AuthorEngine:
 读取 `{run / 'candidate.md'}`、`{plan}`、`{thread_dir}`、作品时间线、前一章和 `shared/parallel_character_pipeline.md`。若存在 `{run / 'approved_overview.md'}`，也要读取；作者确认的总览可修正章节合同里的场景安排、人物选择和当章回报，但不能推翻既有世界规则、已发生事实、时间线与人物知情边界。
 按正文真实发生的事更新 `{thread_dir / 'state_update.md'}`，逐人记录结尾时间地点、资源、知识、关系、承诺、秘密和下一步；未写进正文的私线标为读者未见。
 逐项核对 `{thread_dir / '00-cast.md'}` 的角色名单：state_update.md 必须逐字写出名单中的每个角色名；如果名单用“现场民警”等群称而正文区分个人，先写该群称的综合状态，再分别写每个人的状态。不得遗漏名单角色。
-写 `{run / 'continuity_review.json'}`，只使用以下结构：
+写 `{run / 'continuity_review.json'}`，将下文各项审查结果合并进同一个 JSON 对象。数组按实际内容填写：
 {{"chapter": {number}, "blocking": [], "evidence": {{"begin": "正文原句", "end": "正文原句"}},
+"handoff_facts": [{{"fact": "当章结果或未完承诺", "quote": "正文原句", "status": "completed或pending"}}],
+"story_events": [], "lesson_review": [],
 "next_hook": "依据最终正文写给下一章的事实与待办", "unresolved": ["仍未解决的具体事项"]}}
+handoff_facts 只记能由原句证实的已完成结果（completed）和明确待办（pending）。人物可能采取的行动只放在 story_events 的可选 initiative 中，不能当作承诺写进接力。
 发现正文违反既有世界规则、上一章已发生事实、故事时钟、人物实际知情边界，或没有兑现作者确认总览（无总览时为章节合同）的核心选择与读者回报时，把具体问题写入 blocking，不得替正文补事实。
 章节合同与人物交织表中的送货时刻、物品摆放、人物到场和消息传递是写前设想；正文若换了合理做法，但核心冲突、选择、回报和时间线仍成立，不要因未逐项照演而阻塞。人物状态只记正文实际发生与实际获知，未发生的设想留在“读者未见”。
 另核对章节合同的 `viewpoint_contract`、交织表与正文：主角离场后的关键行动究竟是获报还是明确分场，分场后主角知道的内容有无越界。只有视角边界真的被突破才写入 blocking；交织表预定的非关键消息未传递，不构成视角违约。

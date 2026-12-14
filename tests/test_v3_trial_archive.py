@@ -9,6 +9,7 @@ from unittest.mock import patch
 import novel_v3
 from novel_engine_v3 import AuthorEngine
 from novel_engine_v3.continuity import stamp_candidate
+from novel_engine_v3.lesson_review import summary
 from novel_engine_v3.threads import current, timeline
 from novel_stage_pipeline import planning_context_sha256
 
@@ -37,9 +38,14 @@ class TrialArchiveTests(unittest.TestCase):
             prior.write_text("# 第 28 章 退路\n\n“留这条线索的人还在附近吗？”", encoding="utf8")
             store(project / "chapter_state.json", dict(last_completed_chapter=28, next_chapter_number=29))
             store(project / "timeline_state.json", dict(last_chapter=28, day=10, floor=15, after_2347=False))
+            store(project / "feedback_learning.json", {"rules": [
+                dict(scope="book", book_id=book, principle="让证人说清能看见的范围",
+                     applies_when="目击现场有遮挡", tags=["目击"])]})
             run = engine.prepare(book)
             self.assertTrue((run / "story_arcs.json").is_file())
-            self.assertIn("story_events", (run / "continuity.md").read_text(encoding="utf8"))
+            prompt = (run / "continuity.md").read_text(encoding="utf8")
+            for key in ("story_events", "handoff_facts", "lesson_review"):
+                self.assertIn(f'"{key}"', prompt)
             shutil.copy2(ROOT / "docs/试读/旧楼第29章候选.md", run / "candidate.md")
             stamp_candidate(run)
             clock = dict(start_day=10, end_day=10, start_floor=15, end_floor=15,
@@ -75,14 +81,19 @@ class TrialArchiveTests(unittest.TestCase):
             (cast / "interaction_map.md").write_text("**视角合同**：" + view, encoding="utf8")
             quote = "这几个字得改。就到拐角。"
             (run / "approved_overview.md").write_text("目击者改口", encoding="utf8")
-            store(run / "reader_review.json", {"blocking": [], "summary": "离线测试输入"})
+            store(run / "reader_review.json", dict(blocking=[], summary="离线测试输入",
+                reader_response=dict(mode="发现", shift="进楼的说法失去了依据", turn_quote=quote,
+                                     next="拐角后是谁在说话？")))
             store(run / "chronology.json", dict(clock, chapter=29, start_quote="还在楼里找他",
                                                end_quote="她弟弟。", events=[]))
             store(run / "continuity_review.json", dict(
                 chapter=29, blocking=[], next_hook="核实门口的人", unresolved=["追查说话人"],
                 handoff_facts=[dict(status="completed", quote=quote, fact="证人更正目击地点"),
                                dict(status="pending", quote="她弟弟。", fact="向老板娘的弟弟核实情况")],
+                lesson_review=[dict(slot=1, finding="可见落实", quote=quote, reason="证人说明视线终点")],
                 story_events=[dict(thread="拐角证词", kind="认知", status="埋下", quote=quote,
+                                   initiative=dict(actor="唐曼", goal="核实目击范围", unknown="拐角后的人",
+                                                   next="单独回访证人", contact="证人", route="当面转告周寻"),
                                    people=["证人", "唐曼"], change="只能确定走到拐角")]))
             with patch.object(novel_v3, "ROOT", root):
                 final = novel_v3.archive_chapter(run, project, 29)
@@ -93,4 +104,13 @@ class TrialArchiveTests(unittest.TestCase):
             memory = (next_run / "story_memory.md").read_text(encoding="utf8")
             self.assertIn("拐角证词", memory)
             self.assertIn("待核 向老板娘的弟弟核实情况", memory)
+            facts, _, suggestions = memory.partition("# 人物可能的下一步（非剧情事实）")
+            self.assertNotIn("单独回访证人", facts)
+            self.assertIn("单独回访证人", suggestions)
+            board = json.loads((next_run / "initiatives.json").read_text(encoding="utf8"))
+            self.assertEqual(board["cards"][0]["next"], "单独回访证人")
+            rhythm = (next_run / "recent_rhythm.md").read_text(encoding="utf8")
+            self.assertIn("拐角后是谁在说话？", rhythm)
+            rule = summary(root, project, book)["items"][0]
+            self.assertEqual((rule["recommended"], rule["cited"], sum(rule["ratings"].values())), (1, 1, 0))
             self.assertEqual(json.loads((project / "timeline_state.json").read_text())["floor"], 15)
