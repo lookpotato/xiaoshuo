@@ -14,6 +14,7 @@ from pathlib import Path
 from novel_engine_v3 import AuthorEngine, V3ValidationError
 from novel_engine_v3.continuity import validate_characters, validate_timeline_head, validate_viewpoint_contract
 from novel_engine_v3.diagnostics import report
+from novel_engine_v3.context_guard import differences, require_fresh
 from novel_v3 import ensure_director_plan, execute, review_and_archive, validate_scene_seed
 from novel_stage_pipeline import planning_context_sha256, validate_plan
 
@@ -88,6 +89,7 @@ def workspace(root: Path, book_id: str, chapter: int) -> dict:
     overview = _read(run / "overview.md")
     plan_path = project / "chapter_plans" / f"{chapter:04d}.json"
     plan_revision = _hash(_read(plan_path))
+    changed = differences(root, project, chapter, run) if meta["status"] != "archived" else []
     comparison = meta.get("change_summary")
     if (not comparison and meta.get("status") == "pending" and not meta.get("context_revision")
             and plan_revision == meta.get("plan_revision")):
@@ -101,7 +103,9 @@ def workspace(root: Path, book_id: str, chapter: int) -> dict:
         "book_id": book_id, "chapter": chapter, "status": meta["status"],
         "diagnostics": diagnostics,
         "overview": overview, "revision": _hash(overview),
-        "plan_stale": plan_revision != meta["plan_revision"],
+        "plan_stale": plan_revision != meta["plan_revision"] or bool(changed),
+        "changed_inputs": changed,
+        "previous_overview": _read(run / "previous_saved_overview.md"),
         "questions": meta.get("questions", []),
         "proposal": (meta.get("proposal") if meta.get("status") == "pending"
                      and meta.get("proposal", {}).get("revision") == _hash(overview) else None),
@@ -125,7 +129,7 @@ def validate_prepare(root: Path, book_id: str, chapter: int) -> None:
     if existing:
         meta = json.loads(_read(existing / "overview_handoff.json"))
         current_plan = _hash(_read(project / "chapter_plans" / f"{chapter:04d}.json"))
-        if meta.get("plan_revision") == current_plan:
+        if meta.get("plan_revision") == current_plan and not differences(root, project, chapter, existing):
             raise ValueError("本章已有接力总览，请先继续现有流程")
     validate_timeline_head(project, chapter)
 
@@ -134,8 +138,16 @@ def prepare(root: Path, book_id: str, chapter: int) -> Path:
     validate_prepare(root, book_id, chapter)
     engine = AuthorEngine(root)
     project, _ = engine.book(book_id)
+    previous = _run(root, book_id, chapter)
     run = engine.prepare(book_id, chapter)
-    ensure_director_plan(run, project, chapter)
+    if previous:
+        saved = _read(previous / "overview.md")
+        if saved:
+            (run / "previous_saved_overview.md").write_text(saved, encoding="utf-8")
+    if previous and differences(root, project, chapter, previous):
+        ensure_director_plan(run, project, chapter, force=True)
+    else:
+        ensure_director_plan(run, project, chapter)
     engine.write_prose_brief(run)
     for stage in ("characters", "author_room", "scene_seed"):
         execute(run / f"{stage}.md", run / f"{stage}.result.md", run)
@@ -180,6 +192,7 @@ def _check_pending(root: Path, book_id: str, chapter: int, *, allow_expanding: b
     state = json.loads(_read(project / "chapter_state.json"))
     if state.get("next_chapter_number") != chapter:
         raise ValueError("下一章编号已变化，请刷新作品状态")
+    require_fresh(root, project, chapter, run)
     if _hash(_read(project / "chapter_plans" / f"{chapter:04d}.json")) != meta.get("plan_revision"):
         raise ValueError("章节规划已变化，请重新生成总览")
     return project, run, meta
@@ -364,6 +377,7 @@ def sync_overview_context(root: Path, project: Path, run: Path, chapter: int,
     plan = json.loads(_read(result))
     if not isinstance(plan, dict) or plan.get("chapter_number") != chapter:
         raise ValueError("总览同步返回的章节合同章号错误")
+    require_fresh(root, project, chapter, run)
     plan["planning_context_sha256"] = planning_context_sha256(root, project, chapter)
     try:
         plan_path.write_text(json.dumps(plan, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

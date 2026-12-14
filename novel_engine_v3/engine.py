@@ -13,6 +13,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+from novel_engine_v3.context_guard import capture
 from novel_engine_v3.agency import (
     CHARACTER_GUIDE, CONTINUITY_GUIDE, DIRECTOR_GUIDE, agency_brief, opportunities,
 )
@@ -110,14 +111,15 @@ class AuthorEngine:
             "workflow": WORKFLOW,
             "story_events_version": 1,
         }
+        arcs = timeline(project, chapter)
+        memory = planning_notes(project, chapter)
+        manifest["writing_inputs"] = capture(self.root, project, chapter, arcs, memory)
         (run / "manifest.json").write_text(
             json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
-        arcs = timeline(project, chapter)
         (run / "story_arcs.json").write_text(json.dumps(arcs, ensure_ascii=False, indent=2), encoding="utf8")
         board = opportunities(arcs, chapter)
         (run / "initiatives.json").write_text(json.dumps(board, ensure_ascii=False, indent=2), encoding="utf8")
-        memory = planning_notes(project, chapter)
         if arcs["arcs"] or arcs["warnings"]:
             memory += "\n\n" + brief(arcs, chapter)
         if board["cards"]:

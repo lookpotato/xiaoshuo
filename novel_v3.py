@@ -16,7 +16,8 @@ from pathlib import Path
 from datetime import datetime
 
 from novel_engine_v3 import AuthorEngine, V3ValidationError
-from novel_engine_v3.archive_io import archive_lock, install
+from novel_engine_v3.archive_io import archive_lock, install, replace_bytes
+from novel_engine_v3.context_guard import differences
 from novel_engine_v3.lesson_review import observations
 from novel_engine_v3.threads import check_events, current, timeline
 from novel_engine_v3.local_edits import anchors, apply_edits
@@ -86,9 +87,9 @@ def validate_scene_seed(run: Path) -> None:
         raise V3ValidationError("场景粗稿必须是至少 200 汉字的小说正文")
 
 
-def ensure_director_plan(run: Path, project: Path, chapter: int) -> None:
+def ensure_director_plan(run: Path, project: Path, chapter: int, *, force=False) -> None:
     existing = plan_path(ROOT, project, chapter)
-    if existing.is_file():
+    if existing.is_file() and not force:
         try:
             normalize_plan_json(existing)
             validate_director(ROOT, project, chapter)
@@ -97,9 +98,19 @@ def ensure_director_plan(run: Path, project: Path, chapter: int) -> None:
         else:
             print(f"复用已校验的第 {chapter} 章规划：{existing}", flush=True)
             return
-    execute(run / "director.md", run / "director.result.md", run)
-    normalize_plan_json(existing)
-    validate_director(ROOT, project, chapter)
+    original = existing.read_bytes() if existing.is_file() else None
+    if original is not None:
+        (run / "prior_director_plan.json").write_bytes(original)
+    try:
+        execute(run / "director.md", run / "director.result.md", run)
+        normalize_plan_json(existing)
+        validate_director(ROOT, project, chapter)
+    except Exception:
+        if original is not None and existing.exists() and existing.read_bytes() != original:
+            (run / "failed_director_plan.json").write_bytes(existing.read_bytes())
+        if original is not None:
+            replace_bytes(existing, original)
+        raise
 
 
 def normalize_plan_json(path: Path) -> bool:
@@ -254,6 +265,9 @@ def _archive_locked(run: Path, project: Path, chapter: int) -> Path:
     prior_clock = clock.read_bytes() if clock.exists() else None
     source_bytes = (run / "candidate.md").read_bytes()
     if manifest_path.is_file():
+        changed = differences(ROOT, project, chapter, run)
+        if changed:
+            raise V3ValidationError("归档前发现写前依据已变化：" + "、".join(changed) + "，请重新准备章节")
         chronology_state = validate_unified_run(ROOT, run, project, chapter)
     candidate = run / "candidate.md"
     text = source_bytes.decode("utf-8-sig").replace("\r\n", "\n").strip()

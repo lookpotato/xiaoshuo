@@ -21,6 +21,7 @@ export default function OverviewHandoffWorkspace({ book, apiVersion, onNotice, o
   const chapter = book.next_chapter_number;
   const [data, setData] = useState(null);
   const [text, setText] = useState("");
+  const [draftBeforeRefresh, setDraftBeforeRefresh] = useState(null);
   const [question, setQuestion] = useState("");
   const [pendingQuestion, setPendingQuestion] = useState("");
   const [run, setRun] = useState(null);
@@ -45,7 +46,7 @@ export default function OverviewHandoffWorkspace({ book, apiVersion, onNotice, o
           progress: result.progress, change_summary: result.change_summary, result_summary: result.result_summary,
           plan_change_summary: result.plan_change_summary, understanding: result.understanding, learning: result.learning, last_report: result.last_report,
           diagnostics: result.diagnostics, proposal: result.proposal,
-          plan_stale: result.plan_stale } : current);
+          changed_inputs: result.changed_inputs, plan_stale: result.plan_stale } : current);
       } catch (failure) { setError(failure.message); }
     }, 3000);
     return () => window.clearInterval(timer);
@@ -74,6 +75,9 @@ export default function OverviewHandoffWorkspace({ book, apiVersion, onNotice, o
     if (busy || run) return;
     setBusy(true); setError("");
     try {
+      if (action === "prepare" && data?.plan_stale && text !== data.overview) {
+        setDraftBeforeRefresh({ book: book.id, chapter, text });
+      }
       let revision = data?.revision;
       if ((action === "expand" || action === "summarize") && text !== data.overview) {
         const saved = await api("/api/overview-handoff/save", {
@@ -173,7 +177,12 @@ export default function OverviewHandoffWorkspace({ book, apiVersion, onNotice, o
     </article>}
     {data?.status === "none" ? <article className="panel human-guide"><h2>准备第 {chapter} 章</h2><p>生成写前材料可能需要几分钟，完成后会在本页显示可修改的总览。</p><button className="button primary" disabled={busy || !!run || apiVersion < 12} onClick={() => launch("prepare")}>{run?.action === "prepare" ? "正在生成……" : "生成写前总览"}</button></article> : data && <>
       <article className="panel human-editor"><div className="panel-head"><div><p className="eyebrow">YOUR OVERVIEW</p><h2>修改本章短卡片</h2></div><span>{text.length} 字符</span></div>
-        {data.plan_stale && <p className="feedback" role="alert">底层章节规划已变动，请重新生成总览后再扩写。<button className="button ghost" disabled={busy || !!run} onClick={() => launch("prepare")}>重新生成总览</button></p>}
+        {data.plan_stale && <p className="feedback" role="alert">{data.changed_inputs?.length ? data.changed_inputs.join("、") : "章节规划"}已变化，请重新生成总览。上次保存的内容会单独保留。<button className="button ghost" disabled={busy || !!run} onClick={() => launch("prepare")}>重新生成总览</button></p>}
+        {data.previous_overview && <details className="overview-comparison"><summary>重新生成前保存的总览</summary>
+          <p style={{whiteSpace:"pre-wrap"}}>{data.previous_overview}</p></details>}
+        {draftBeforeRefresh?.book === book.id && draftBeforeRefresh.chapter === chapter &&
+          <details className="overview-comparison"><summary>本页面重新生成前的未保存文字</summary>
+            <p style={{whiteSpace:"pre-wrap"}}>{draftBeforeRefresh.text}</p></details>}
         {(data.term_note || (book.id === "night-floor" && text.includes("原表"))) && <div className="overview-term-note"><strong>这里的“原表”是什么？</strong><p>{data.term_note || "街道手里的二零二旧登记表：二零二一栏写着‘已退出’，但刘桂芳仍实际居住。街道已暂停按空户处理，原表还没改；旧凭据号与郭冬梅母亲的收条末四位相同，错记原因仍未查清。"}</p></div>}
         <textarea ref={editorRef} aria-label="写前总览" value={text} disabled={data.status !== "pending" || !!run} onChange={(event) => setText(event.target.value)} />
         <div className="human-actions"><button className="button primary" disabled={busy || !!run || apiVersion < 15 || data.status !== "pending" || data.plan_stale} onClick={save}>保存总览</button><button className="button ghost" disabled={busy || !!run || apiVersion < 15 || data.status !== "pending" || data.plan_stale} onClick={() => launch("expand")}>保存总览并扩写</button><button className="button ghost" disabled={!!run} onClick={load}>重新载入</button></div>
