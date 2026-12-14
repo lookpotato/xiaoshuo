@@ -363,6 +363,13 @@ def read_reader_review(review_path: Path, chapter: int) -> dict:
         raise V3ValidationError(f"第 {chapter:04d} 章读者检查结果缺失或无效：{review_path}") from exc
     if not isinstance(review, dict) or not isinstance(review.get("blocking"), list):
         raise V3ValidationError(f"第 {chapter:04d} 章读者检查缺少有效的 blocking 列表：{review_path}")
+    if not review["blocking"] and (
+        review.get("needs_revision") is True or review.get("requires_revision") is True
+        or str(review.get("verdict")).strip().lower() in {
+            "revise", "reject", "needs_revision", "blocking", "返修", "需返修", "需要返修", "不通过"
+        }
+    ):
+        raise V3ValidationError("读者检查判定需要返修却未给出阻塞项，请重新审读")
     return review
 
 
@@ -388,7 +395,11 @@ def review_and_archive(run: Path, project: Path, chapter: int) -> Path:
     if not review_path.is_file() or stale:
         review = reread(run / "reader.resume.result.md")
     else:
-        review = read_reader_review(review_path, chapter)
+        try:
+            review = read_reader_review(review_path, chapter)
+        except V3ValidationError:
+            binding.write_text("pending", encoding="ascii")
+            raise
         binding.write_text(digest(), encoding="ascii")
 
     # Keep the repair budget across resume, including legacy packages.
@@ -457,7 +468,15 @@ def review_and_archive(run: Path, project: Path, chapter: int) -> Path:
         if manifest.get("workflow") not in (WORKFLOW, LEGACY_WORKFLOW):
             raise V3ValidationError("旧运行包没有完整统一流程，请重新准备章节")
         stamp_candidate(run)
+        # A successful process exit cannot certify a report left by an older run.
+        previous = [p for p in (run / "continuity_review.json", run / "chronology.json") if p.exists()]
+        if previous:
+            backup = Path(tempfile.mkdtemp(prefix="prior-continuity-", dir=run))
+            for path in previous:
+                path.rename(backup / path.name)
         execute(run / "continuity.md", run / "continuity.result.md", run)
+        if not (run / "continuity_review.json").is_file():
+            raise V3ValidationError("本次连续性审查没有生成新报告，不能归档")
     if binding.read_text() != digest():
         raise V3ValidationError("审读后候选稿发生变化，请重新审读")
     return archive_chapter(run, project, chapter)

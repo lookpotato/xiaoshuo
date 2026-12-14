@@ -1,9 +1,10 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from novel_v3 import review_and_archive, V3ValidationError
+from novel_v3 import WORKFLOW, review_and_archive, V3ValidationError
 
 
 class ResumeTests(unittest.TestCase):
@@ -51,3 +52,22 @@ class ResumeTests(unittest.TestCase):
         with patch("novel_v3.execute", side_effect=execute):
             with self.assertRaisesRegex(V3ValidationError, "期间"):
                 self.run_review()
+
+    def test_negative_verdict_without_blockers_cannot_pass(self):
+        self.review.write_text('{"verdict":"revise","blocking":[]}')
+        with self.assertRaisesRegex(V3ValidationError, "阻塞项"):
+            self.run_review()
+
+    def test_stale_continuity_is_not_reused(self):
+        (self.run_dir / "manifest.json").write_text(json.dumps({"workflow": WORKFLOW}))
+        old = self.run_dir / "continuity_review.json"
+        old.write_text('{"blocking":[]}')
+        def execute(prompt, *args):
+            if prompt.name == "reader.md":
+                self.review.write_text('{"blocking":[]}')
+        with patch("novel_v3.execute", side_effect=execute), patch("novel_v3.archive_chapter") as archive:
+            with self.assertRaisesRegex(V3ValidationError, "没有生成新报告"):
+                self.run_review()
+            archive.assert_not_called()
+        self.assertFalse(old.exists())
+        self.assertTrue(list(self.run_dir.glob("prior-continuity-*/continuity_review.json")))
