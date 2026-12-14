@@ -16,6 +16,7 @@ from pathlib import Path
 from novel_engine_v3.agency import (
     CHARACTER_GUIDE, CONTINUITY_GUIDE, DIRECTOR_GUIDE, agency_brief, opportunities,
 )
+from novel_engine_v3.rhythm import READER_GUIDE, planning_summary
 from novel_engine_v3.threads import brief, timeline, EVENT_CONTRACT
 from novel_engine_v3.story_memory import planning_notes, relevant_lessons
 from novel_stage_pipeline import director_prompt, plan_path, load_config
@@ -120,6 +121,9 @@ class AuthorEngine:
             memory += "\n\n" + brief(arcs, chapter)
         if board["cards"]:
             memory += "\n\n" + agency_brief(board)
+        rhythm = planning_summary(project, chapter)
+        if rhythm:
+            (run / "recent_rhythm.md").write_text(rhythm, encoding="utf-8")
         if memory:
             (run / "story_memory.md").write_text(memory, encoding="utf-8")
         prompts = self._prompts(project, book, manifest, sources, recent, run)
@@ -277,6 +281,13 @@ class AuthorEngine:
 故事日从首次增层当天为第 1 天；每天 23:47 必增一层。先读取 `{project / 'timeline_state.json'}` 的上一章终点，crossed_2347 是从上一章终点到本章终点经过的次数；events 应逐次写出正文中明确交代的新楼层。引用必须来自候选正文；不确定故事日或跨夜次数就写入 blocking，不能猜。
 """
         continuity += f"\n完整索引路径 `{run / 'story_arcs.json'}`。\n" + EVENT_CONTRACT
+        if (run / "recent_rhythm.md").is_file():
+            director += f"\n读 `{run / 'recent_rhythm.md'}` 判断前几章有没有把同一个疑问反复推迟。读感只作创作参考。\n"
+            phrases = [line for line in _read(run / "recent_rhythm.md").splitlines()
+                       if line.startswith("以下片段在第")]
+            if phrases:
+                edit += "\n近期正文中的重复片段，先判断是否承担新的信息或情绪变化再决定保留。\n" + "\n".join(phrases)
+        reader += READER_GUIDE
         director += DIRECTOR_GUIDE
         characters += CHARACTER_GUIDE
         continuity += CONTINUITY_GUIDE

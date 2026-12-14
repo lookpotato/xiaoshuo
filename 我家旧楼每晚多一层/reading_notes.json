@@ -1,0 +1,226 @@
+{
+  "1": {
+    "narrative_sha256": "9f8ed50e07f6caec421df873509aa72429086153553524843dbf6ad237f3e471",
+    "mode": "发现",
+    "expectation": "六层楼顶怎么有了饭香",
+    "shift": "七楼门牌把意外借宿变成对田小雨住处的判断",
+    "turn_quote": "入住前请确认原住处已不能居住",
+    "next": "楼凭什么判断六零三已经不能住"
+  },
+  "2": {
+    "narrative_sha256": "690c808fbf8cf85f962937499e92f1ae93e2ab397e9444c95e36c6da3f6c6a2e",
+    "mode": "发现",
+    "expectation": "天亮后七楼还在不在",
+    "shift": "王叔也看见了新楼层，但等到夜里，门牌上又出现另一个人的名字",
+    "turn_quote": "那儿又长出一截扶手，扶手的尽头是一块新门牌：八楼。",
+    "next": "刘桂芳明明住在二楼，为什么轮到她"
+  },
+  "3": {
+    "narrative_sha256": "fdd0883ccc33206b7943ebeeda8bf95eaefd7341d3c71cad7fe75b0d458b3585",
+    "mode": "等待",
+    "expectation": "门后拧钥匙的人是谁",
+    "shift": "锁声断了，刘桂芳认出的旧痕迹给静下来的门添了来历",
+    "turn_quote": "那扇绿门，我好像见过。",
+    "next": "门内是谁，门和旧居有什么联系"
+  },
+  "4": {
+    "narrative_sha256": "909400ca1bb8f2beff4122e7c184c5bbc22bb104ba69e570af7e050778732142",
+    "mode": "发现",
+    "expectation": "八楼里的人能否获救",
+    "shift": "郭冬梅认得纸上的字，问题转向刘桂芳为何一直留着收条",
+    "turn_quote": "刘姨，这张纸为什么一直在您这里？",
+    "next": "收条是谁留下的"
+  },
+  "5": {
+    "narrative_sha256": "37faa282f13e2a05c23b52161976f0d781ff3b382a554e9cd8a43861d21675fd",
+    "mode": "行动",
+    "expectation": "刘桂芳会怎么回答郭冬梅",
+    "shift": "冒烟的灯座让人顾不上追问旧事，周寻开始清点出来的人",
+    "turn_quote": "他站在门口数着陆续出来的人",
+    "next": "楼上是否还有人没下来"
+  },
+  "6": {
+    "narrative_sha256": "5ed1d8aa918eca2ea734952e50680136d0e3a0e9c24bdccc3dd0737b6cf643ba",
+    "mode": "余波",
+    "expectation": "住户能不能回家",
+    "shift": "暂时撤出来并没有让旧楼恢复照明",
+    "turn_quote": "抬头见二楼窗洞还是黑的。",
+    "next": "摸黑的住户怎么走楼梯"
+  },
+  "7": {
+    "narrative_sha256": "585a2f4547cdfe3f4a799c400d35cf38d43277537757428deddcfdeaddd2e7fc",
+    "mode": "交涉",
+    "expectation": "有了灯能不能回家住",
+    "shift": "田小雨把续住票摊给房东看，拒绝把维修开始当作能退房的保证",
+    "turn_quote": "这张你现在拍，修完能不能退房，到时候再说。",
+    "next": "什么时候才有把握接可可回去"
+  },
+  "8": {
+    "narrative_sha256": "5deb99df063b1c548527eeeeaf0368fa20ba2c0b9a5b27d2e44ecb8c8a6ec4e4",
+    "mode": "行动",
+    "expectation": "这一晚谁出房费",
+    "shift": "注意力从住店的争执转向十楼窗口那个人能否等到接应",
+    "turn_quote": "带灯的值守人员踏过门槛，鞋底声沿着楼梯往上去。",
+    "next": "楼上的人能否下来"
+  },
+  "9": {
+    "narrative_sha256": "15176e399ed3ec16bb7b0fadad1ae2ce2cc2e374d1947f6a7455091996821efd",
+    "mode": "抉择",
+    "expectation": "齐岩能不能离开十楼",
+    "shift": "齐岩先接受今晚的去处，原来房里的东西还没取回",
+    "turn_quote": "齐岩把确认短信存好，拉箱子过了街。",
+    "next": "临时住处解决之后原物怎么办"
+  },
+  "10": {
+    "narrative_sha256": "f645edd7f080b3d8a9063ee908f06998f40faf33fbd4c5d5db0dc9f2b8638314",
+    "mode": "发现",
+    "expectation": "床架拆开后六零三能不能住",
+    "shift": "十一楼又出现可可的名字，田小雨先保住旅舍的房间",
+    "turn_quote": "她给蒋福安发消息：旅舍先别退。",
+    "next": "孩子会怎么看这个门牌"
+  },
+  "11": {
+    "narrative_sha256": "9e328a41a4dbe2aba0785dfb33b1e0903a544c7a217040bd0d4318439c049f2f",
+    "mode": "抉择",
+    "expectation": "写着名字就得去住吗",
+    "shift": "田小雨承认自己也不知道，愿意陪孩子去看",
+    "turn_quote": "咱们问问，先能不能去看。",
+    "next": "可可见到门牌会不会进去"
+  },
+  "12": {
+    "narrative_sha256": "4397c5cab47e71edcc0e6250fec4995d5072dd13f78355db92bf9646104c3d0e",
+    "mode": "抉择",
+    "expectation": "孩子会不会被一间新房吸引",
+    "shift": "可可亲眼确认名字，自己决定停在门口",
+    "turn_quote": "“我看到了。”她说，“不进去了。”",
+    "next": "母女下一晚住哪里"
+  },
+  "13": {
+    "narrative_sha256": "c0c1436d4ad3b054b538b7881a775d92d51b85f52131db618968aade0b945933",
+    "mode": "行动",
+    "expectation": "进不了十一楼之后母女怎么过夜",
+    "shift": "房间变了，至少可可放学后知道该回哪扇门",
+    "turn_quote": "放学我去接你，回这间。",
+    "next": "新房能留多久"
+  },
+  "14": {
+    "narrative_sha256": "f97f3e8f1c74cf57d1590ff53762da76f3365dc9581fbdb50ff3334f0d2c527b",
+    "mode": "等待",
+    "expectation": "床能不能真正搬回家",
+    "shift": "楼高了一层，母女能住的那间房仍有明确期限",
+    "turn_quote": "第八天早晨，这间房的订单就到期了。",
+    "next": "房费到期前墙会干吗"
+  },
+  "15": {
+    "narrative_sha256": "8aba48e711e8ab96097bdac2077be418470a8b2fbe6f650ff0cf0c4df8865e16",
+    "mode": "交涉",
+    "expectation": "床垫送到了能放在哪儿",
+    "shift": "签收解决了送货，却没有解决人怎么从床边经过",
+    "turn_quote": "床垫已经签收，六零三的门还得留出人进出的地方。",
+    "next": "床靠墙以后能不能用"
+  },
+  "16": {
+    "narrative_sha256": "c47ebf62f38265df48ba032ef1cc410f70a580dfbc7a21ff3278aeaebeeee896",
+    "mode": "发现",
+    "expectation": "修好后能否把床摆回去",
+    "shift": "纸上洇出细线，把将要搬回的床又留在原处",
+    "turn_quote": "干纸先洇出针尖大的一点深色",
+    "next": "水究竟从哪里来"
+  },
+  "17": {
+    "narrative_sha256": "19c81392305b2a695a466c4152b076f741e886cf4e6c09d1e6efec3011f4b943",
+    "mode": "行动",
+    "expectation": "墙里能不能找到漏点",
+    "shift": "旧接口找到了，临时止漏牵连同一路用水的人",
+    "turn_quote": "临时止漏做了，这路水今晚也不能开。",
+    "next": "今晚受影响的人怎么办"
+  },
+  "18": {
+    "narrative_sha256": "0d4b5db527c422968525a3ab38c5d21bf5c939f2c83c613061845961b72d63a8",
+    "mode": "余波",
+    "expectation": "停水影响到了谁",
+    "shift": "隔壁的锅里重新有了动静，蒋福安仍给不了确定时间",
+    "turn_quote": "住户把桶柄扶直，没再问什么时候一定能出水。",
+    "next": "第二天试水能否通过"
+  },
+  "19": {
+    "narrative_sha256": "346e196d27b2bd0172fc113a4319d1e60b17e66ec654e79c38b1c8ca1ffcc15e",
+    "mode": "等待",
+    "expectation": "试水之后纸会不会再湿",
+    "shift": "纸上没见新水痕，床架仍没推回去",
+    "turn_quote": "蒋福安把床架扶稳，没有往墙边推。",
+    "next": "不能住的日子怎么结算"
+  },
+  "20": {
+    "narrative_sha256": "1998900a03364892fa18eec485e3bac90093149baef49bd16ca51449b8c59872",
+    "mode": "交涉",
+    "expectation": "租客能不能少付两头的钱",
+    "shift": "田小雨要求把之前付的房租也写清楚",
+    "turn_quote": "我之前付的呢？纸上没写。",
+    "next": "箱子挪开后墙角会露出什么"
+  },
+  "21": {
+    "narrative_sha256": "307414ec9cae9609522aede305fd8561d64c4b57bdc4844c01c858b3bf444ec7",
+    "mode": "余波",
+    "expectation": "箱子后面的墙干了吗",
+    "shift": "房卡又能用一晚，湿被褥和加长的铅笔线让搬家仍没把握",
+    "turn_quote": "今晚的房间续上了。",
+    "next": "下一次复查能否确定搬回时间"
+  },
+  "22": {
+    "narrative_sha256": "d3748acf076e962419cb1b81687fec32b1700bc73c62f325ff22c7076709a51b",
+    "mode": "发现",
+    "expectation": "名字为什么写在椅子上",
+    "shift": "郭冬梅没有留下，刘桂芳愿意用自己的门接她过夜",
+    "turn_quote": "今晚是我开门留你住，明天问起来，我自己说。",
+    "next": "二零二这户在原表上怎么写"
+  },
+  "23": {
+    "narrative_sha256": "f0fd3f2bceef9b57f6a71b686cec0bf7fba26a4416c814096f4226c268201878",
+    "mode": "交涉",
+    "expectation": "郭冬梅进了谁的家",
+    "shift": "郭冬梅拿出收条，当面追问母亲的去处",
+    "turn_quote": "这张收条上是我妈的名字。",
+    "next": "刘桂芳之前为什么没有说下去"
+  },
+  "24": {
+    "narrative_sha256": "f2251d0b39a8529f82160e63466c90a63c87d365ba38aedc513032e784a75c4f",
+    "mode": "行动",
+    "expectation": "收条能否帮郭冬梅找到母亲",
+    "shift": "收条的保管归属当场改正，旧表上的退出记录仍在",
+    "turn_quote": "原件由郭冬梅持有，现场拍照",
+    "next": "凭据末尾相同究竟说明什么"
+  },
+  "25": {
+    "narrative_sha256": "88b22bf78ea2aa792aff5fe3b31e7db36e3f1baeb14487fcb01eb08392266b55",
+    "mode": "等待",
+    "expectation": "十五楼窗后的人有没有得到回应",
+    "shift": "周寻找不到熟悉的走廊，只能从对讲机里听脚步",
+    "turn_quote": "对讲机里响起脚步声。",
+    "next": "接应的人能不能到那扇窗前"
+  },
+  "26": {
+    "narrative_sha256": "c400fde3599107a996032e7c4606872dbf60f073cc967cfdf6074492dc637215",
+    "mode": "行动",
+    "expectation": "拍窗的人能不能下楼",
+    "shift": "医护接手，获救者仍惦记着留下的箱子",
+    "turn_quote": "医护接稳他的胳膊，消防员才撤出手。",
+    "next": "另一个人有没有消息"
+  },
+  "27": {
+    "narrative_sha256": "8433829011e9afe695ce7b9fcc9a3d9c44db469c19bc6237ed13183fd185a195",
+    "mode": "发现",
+    "expectation": "十五楼那扇门通到哪里",
+    "shift": "门外有断口，照片能否帮忙辨认旧梯变得重要",
+    "turn_quote": "门外只有一小截，再往前是断口。",
+    "next": "旧照片能证明多少"
+  },
+  "28": {
+    "narrative_sha256": "ff49ed88306809688bda026c65addacc9d7c0ff77f8eb5bb32f2b8eda8a0a280",
+    "mode": "发现",
+    "expectation": "旧梯能不能作退路",
+    "shift": "档案和实物否掉了这条路，唐曼还在打没有接通的电话",
+    "turn_quote": "旧梯确实拆了。",
+    "next": "最后一个见过待核者的人在哪里"
+  }
+}
