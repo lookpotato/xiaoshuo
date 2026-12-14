@@ -1133,9 +1133,11 @@ class AppHandler(BaseHTTPRequestHandler):
                 self.send_json({"ok": True, "run": launch_resume(payload)}, HTTPStatus.ACCEPTED)
                 return
             if parsed.path == "/api/story-documents":
-                if any(run.get("status") == "running" for run in list_runs(100)):
-                    raise ValueError("请等后台任务结束后再保存小说资料")
-                self.send_json({"document": settings_service.save_story_document(payload)})
+                with WRITING_LOCK:
+                    if any(run.get("status") == "running" for run in list_runs(100)):
+                        raise ValueError("请等后台任务结束后再保存小说资料")
+                    saved = settings_service.save_story_document(payload)
+                self.send_json({"document": saved})
                 return
             if parsed.path == "/api/settings":
                 self.send_json({"ok": True, "settings": settings_service.save_settings(payload)})
@@ -1272,8 +1274,12 @@ class AppHandler(BaseHTTPRequestHandler):
             if parsed.path == "/api/overview-handoff/save":
                 book_id = str(payload.get("book_id", ""))
                 registered_book(book_id)
-                result = overview_handoff_service.save(ROOT, book_id, int(payload.get("chapter")),
-                                                       payload.get("content"), str(payload.get("revision", "")))
+                with WRITING_LOCK:
+                    if any(run.get("status") == "running" and run.get("kind", "").startswith("overview_")
+                           for run in list_runs(100)):
+                        raise ValueError("正在处理章节构思，请等当前任务结束后再保存")
+                    result = overview_handoff_service.save(ROOT, book_id, int(payload.get("chapter")),
+                                                           payload.get("content"), str(payload.get("revision", "")))
                 self.send_json({"ok": True, **result})
                 return
             for action in ("prepare", "ask", "revise", "summarize", "expand", "preview", "adjust", "confirm", "redraft", "restore"):

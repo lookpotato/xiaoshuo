@@ -211,7 +211,7 @@ def _check_pending(root: Path, book_id: str, chapter: int, *, allow_expanding: b
 def validate_pending(root: Path, book_id: str, chapter: int, action: str,
                      revision: str, question: str | None = None,
                      question_index: int | None = None) -> None:
-    _, run, meta = _check_pending(root, book_id, chapter, allow_expanding=action == "expand")
+    _, run, meta = _check_pending(root, book_id, chapter, allow_expanding=action in ("expand", "preview"))
     if _hash(_read(run / "overview.md")) != revision:
         raise ValueError("总览版本已变化，请刷新后重试")
     if action == "ask" and (not isinstance(question, str) or not 2 <= len(question.strip()) <= 2000):
@@ -222,7 +222,7 @@ def validate_pending(root: Path, book_id: str, chapter: int, action: str,
                 or not 0 <= question_index < len(exchanges)
                 or exchanges[question_index].get("status") != "answered"):
             raise ValueError("请先完成作者对话，再根据回答修改总览")
-    if action == "expand" and len(_read(run / "overview.md").strip()) < 50:
+    if action in ("expand", "preview") and len(_read(run / "overview.md").strip()) < 50:
         raise ValueError("请先完成写前总览")
 
 
@@ -476,7 +476,7 @@ def learn_from_overview(project: Path, run: Path, chapter: int, revision: str, m
 
 def preview_digest(run):
     proof = hashlib.sha256()
-    for name in ("candidate.md", "reader_review.json", "reader_candidate.sha256",
+    for name in ("candidate.md", "candidate.sha256", "reader_review.json", "reader_candidate.sha256",
                  "continuity_review.json", "chronology.json", "approved_overview.md"):
         path = run / name
         proof.update(name.encode())
@@ -488,9 +488,11 @@ def preview_data(run, meta, revision):
     if (meta.get("status") != "pending" or meta.get("candidate_revision") != revision
             or not meta.get("preview_digest") or not (run / "candidate.md").is_file()):
         return None
-    text = _read(run / "candidate.md")
     digest = preview_digest(run)
     if digest != meta["preview_digest"]:
+        return None
+    text = _read(run / "candidate.md")
+    if preview_digest(run) != digest:
         return None
     prior = _read(run / "previous_preview.md")
     return {"content": text, "digest": digest,
@@ -546,6 +548,9 @@ def expand(root: Path, book_id: str, chapter: int, revision: str, *, preview=Fal
         meta.get("candidate_revision") == revision
         and (run / "candidate.md").is_file()
     )
+    if redraft:
+        # A stopped first draft must still pass the editing stage on retry.
+        meta.pop("candidate_revision", None)
     (run / "approved_overview.md").write_text(approved, encoding="utf-8")
     # An earlier optional analysis must not become a mandatory approval or stale input.
     (run / "approved_understanding.md").unlink(missing_ok=True)

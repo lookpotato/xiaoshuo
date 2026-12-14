@@ -24,6 +24,7 @@ export default function Compose({ reloadVersion, book, version, active, onStart,
   const [quote,setQuote] = useState("");
   const [failure,setFailure] = useState("");
   const [editing,setEditing] = useState(false);
+  const [earlier,setEarlier] = useState(null);
   const [retry,reload] = useState(0);
   const reading = useRef(null);
   const preview = workspace?.preview;
@@ -36,19 +37,32 @@ export default function Compose({ reloadVersion, book, version, active, onStart,
   const stopped = workspace?.status === "expanding" && !task;
   const locked = !!task || !!busy;
   const draftKey = "plan/" + key + "/" + workspace?.revision;
+  const visibleDraft = useRef(null);
+  visibleDraft.current = dirty ? {revision:workspace.revision,text} : null;
+  const lastPreview = useRef(null);
 
   useEffect(() => {
-    let alive = true;
+    let alive = true, loading=false;
     async function fetchChapter() {
+      if(loading)return;
+      loading=true;
       try {
         const result = await api("/api/overview-handoff?" + new URLSearchParams({book_id:book.id, chapter}));
         if (!alive) return;
+        if(lastPreview.current && result.preview?.digest!==lastPreview.current){
+          setQuote("");setAdvice("");setEditing(false);
+        }
+        lastPreview.current=result.preview?.digest;
         setWorkspace(result);
         if (current.current !== result.revision) {
+          if(visibleDraft.current && visibleDraft.current.revision!==result.revision){
+            setEarlier(visibleDraft.current.text);
+          }
           current.current = result.revision;
           setText(sessionStorage.getItem("plan/" + key + "/" + result.revision) ?? result.overview ?? "");
         }
       } catch (e) { if(alive) setFailure(e.message); }
+      finally {loading=false;}
     }
     fetchChapter();
     const t = drafting || job ? setInterval(fetchChapter,3500) : null;
@@ -123,6 +137,8 @@ export default function Compose({ reloadVersion, book, version, active, onStart,
       <p>{(drafting || job) && workspace?.status==="expanding" ? workspace.progress?.stage : "任务在后台运行，可离开本页。"}</p></div>
       {task && <button className="link" onClick={()=>onCancel(task)}>停止任务</button>}</div>}
     {!locked && workspace && <>
+      {earlier!=null && <details className="story-note"><summary>构思版本已更新 · 查看本页未保存的旧文字</summary>
+        <p>{earlier}</p><button className="link" onClick={()=>setEarlier(null)}>关闭对照</button></details>}
       {workspace.plan_stale ? <div className="warning">写前资料已变化，请重新构思。<button className="link" onClick={()=>start("prepare")}>重新准备</button></div> :
       stopped ? <div className="warning">上次写作中断。<button className="link" onClick={()=>start("preview")}>恢复写作</button></div> :
       initial ? <>

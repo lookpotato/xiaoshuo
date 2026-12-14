@@ -61,6 +61,24 @@ class OverviewHandoffTests(unittest.TestCase):
                 service.confirm(*args, rev, digest)
             archive.assert_called_once_with(self.run, self.project, 3)
 
+    def test_interrupted_preview_rechecks_without_archiving(self):
+        args = self.root, "book", 3
+        rev = service.workspace(*args)["revision"]
+        _, _, meta = service._paths(*args)
+        meta.update(status="expanding", candidate_revision=rev)
+        service._write_meta(self.run, meta)
+        (self.run / "candidate.md").write_text("已写好的正文", encoding="utf8")
+        service.validate_pending(*args, "preview", rev)
+        with self.assertRaises(ValueError):
+            service.validate_pending(*args, "confirm", rev)
+        with patch.object(service, "sync_overview_context"), patch.object(service, "execute") as generate, \
+                patch.object(service, "review_and_archive") as review, patch.object(service, "archive_chapter") as archive:
+            service.expand(*args, rev, preview=True)
+            generate.assert_not_called()
+            review.assert_called_once_with(self.run, self.project, 3, preview=True)
+            archive.assert_not_called()
+            self.assertEqual(service.workspace(*args)["status"], "pending")
+
     def test_revision_restores_only_the_verified_previous_text(self):
         args = self.root, "book", 3
         rev = service.workspace(*args)["revision"]
