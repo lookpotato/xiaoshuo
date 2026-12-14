@@ -677,7 +677,7 @@ def launch_overview_handoff(payload: dict, action: str) -> dict:
                                                    payload.get("revision"), payload.get("question"),
                                                    payload.get("question_index"))
         command.extend(["--revision", str(payload.get("revision", ""))])
-        if action in ("adjust", "confirm"):
+        if action in ("adjust", "confirm", "redraft", "restore"):
             digest = str(payload.get("digest", ""))
             _, run, meta = overview_handoff_service._paths(ROOT, book_id, chapter)
             overview_handoff_service.check_preview(run, meta, payload.get("revision"), digest)
@@ -685,7 +685,7 @@ def launch_overview_handoff(payload: dict, action: str) -> dict:
         if action == "adjust" and not 1 <= len(str(payload.get("question") or "").strip()) <= 2000:
             raise ValueError("修改意见限 1 至 2000 字")
         if action in ("ask", "adjust"):
-            command.extend(["--question", str(payload.get("question", ""))])
+            command.append("--question=" + str(payload.get("question", "")))
         if action == "revise":
             command.extend(["--question-index", str(payload.get("question_index"))])
         label = f"《{book.get('title', book_id)}》第 {chapter} 章" + ({"preview": "生成正文供审阅", "confirm": "确认归档", "adjust": "按意见修改正文", "ask": "作者答疑", "revise": "生成总览修改稿", "summarize": "总结修改理解"}.get(action, "按总览扩写"))
@@ -1235,7 +1235,7 @@ class AppHandler(BaseHTTPRequestHandler):
                                                        payload.get("content"), str(payload.get("revision", "")))
                 self.send_json({"ok": True, **result})
                 return
-            for action in ("prepare", "ask", "revise", "summarize", "expand", "preview", "adjust", "confirm"):
+            for action in ("prepare", "ask", "revise", "summarize", "expand", "preview", "adjust", "confirm", "redraft", "restore"):
                 if parsed.path == f"/api/overview-handoff/{action}":
                     self.send_json({"ok": True, "run": launch_overview_handoff(payload, action)}, HTTPStatus.ACCEPTED)
                     return

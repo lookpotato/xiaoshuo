@@ -258,7 +258,7 @@ def archive_chapter(run: Path, project: Path, chapter: int) -> Path:
         return _archive_locked(run, project, chapter)
 
 
-def _archive_locked(run: Path, project: Path, chapter: int) -> Path:
+def _archive_locked(run: Path, project: Path, chapter: int, *, dry_run=False) -> Path:
     manifest_path = run / "manifest.json"
     chronology_state = None
     clock = project / "timeline_state.json"
@@ -369,6 +369,8 @@ def _archive_locked(run: Path, project: Path, chapter: int) -> Path:
     files.append((state_path, prior_state, encode(state)))
     if candidate.read_bytes() != source_bytes:
         raise V3ValidationError("候选稿在归档期间变化，请重新审读")
+    if dry_run:
+        return candidate
     moved = invalidate_future_planning(run, project, chapter) if approved else []
     install(files, moved)
     return final_path
@@ -498,7 +500,8 @@ def review_and_archive(run: Path, project: Path, chapter: int, *, preview=False)
     if binding.read_text() != digest():
         raise V3ValidationError("审读后候选稿发生变化，请重新审读")
     if preview:
-        return candidate
+        with archive_lock(project):
+            return _archive_locked(run, project, chapter, dry_run=True)
     return archive_chapter(run, project, chapter)
 
 

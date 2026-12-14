@@ -116,6 +116,16 @@ class TrialArchiveTests(unittest.TestCase):
                                                    next="单独回访证人", contact="证人", route="当面转告周寻"),
                                    people=["证人", "唐曼"], change="只能确定走到拐角")]))
             with patch.object(novel_v3, "ROOT", root):
+                before = {p: p.read_bytes() for p in project.rglob("*") if p.is_file()}
+                self.assertEqual(novel_v3._archive_locked(run, project, 29, dry_run=True), run / "candidate.md")
+                self.assertEqual(before, {p: p.read_bytes() for p in project.rglob("*") if p.is_file()})
+                original = (run / "continuity_review.json").read_bytes()
+                broken = json.loads(original)
+                broken["handoff_facts"][0]["quote"] = "未在正文出现的承诺"
+                store(run / "continuity_review.json", broken)
+                with self.assertRaisesRegex(novel_v3.V3ValidationError, "事实证据"):
+                    novel_v3._archive_locked(run, project, 29, dry_run=True)
+                (run / "continuity_review.json").write_bytes(original)
                 final = novel_v3.archive_chapter(run, project, 29)
             self.assertTrue(final.is_file())
             self.assertEqual(current(timeline(project, 30))["拐角证词"]["chapter"], 29)

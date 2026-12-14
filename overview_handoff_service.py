@@ -12,6 +12,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 from novel_engine_v3 import AuthorEngine, V3ValidationError
+from novel_engine_v3.archive_io import replace_bytes
 from novel_engine_v3.continuity import validate_characters, validate_timeline_head, validate_viewpoint_contract
 from novel_engine_v3.diagnostics import report
 from novel_engine_v3.context_guard import differences, require_fresh
@@ -491,7 +492,9 @@ def preview_data(run, meta, revision):
     digest = preview_digest(run)
     if digest != meta["preview_digest"]:
         return None
-    return {"content": text, "digest": digest}
+    prior = _read(run / "previous_preview.md")
+    return {"content": text, "digest": digest,
+            "previous": prior if _hash(prior) == meta.get("previous_preview_hash") else ""}
 
 
 def check_preview(run, meta, revision, digest):
@@ -511,7 +514,7 @@ def confirm(root, book_id, chapter, revision, digest):
 
 
 def expand(root: Path, book_id: str, chapter: int, revision: str, *, preview=False,
-           instruction="", digest="") -> Path:
+           instruction="", digest="", redraft=False, restore=False) -> Path:
     validate_pending(root, book_id, chapter, "expand", revision)
     project, run, meta = _check_pending(root, book_id, chapter, allow_expanding=True)
     overview = _read(run / "overview.md")
@@ -519,10 +522,22 @@ def expand(root: Path, book_id: str, chapter: int, revision: str, *, preview=Fal
         raise ValueError("总览版本已变化，请刷新后再扩写")
     if len(overview.strip()) < 50:
         raise ValueError("请先完成写前总览")
-    if instruction:
+    changing = instruction or redraft or restore
+    if changing:
         check_preview(run, meta, revision, digest)
-        if not 1 <= len(instruction.strip()) <= 2000:
+        if instruction and not 1 <= len(instruction.strip()) <= 2000:
             raise ValueError("修改意见限 1 至 2000 字")
+        if restore:
+            previous = preview_data(run, meta, revision)["previous"]
+            if not previous:
+                raise ValueError("找不到匹配的上一稿")
+        backup = Path(tempfile.mkdtemp(prefix="before-revision-", dir=run))
+        (backup / "candidate.md").write_bytes((run / "candidate.md").read_bytes())
+        meta["backup_name"] = backup.name
+        meta["backup_revision"] = revision
+    elif meta.get("backup_revision") != revision:
+        meta.pop("backup_name", None)
+        meta.pop("previous_preview_hash", None)
     meta.pop("preview_digest", None)
     approved = overview
     if book_id == "night-floor" and "原表" in overview:
@@ -542,10 +557,11 @@ def expand(root: Path, book_id: str, chapter: int, revision: str, *, preview=Fal
         sync_overview_context(root, project, run, chapter, revision, meta)
         for stale_review in ("reader_review.json", "continuity_review.json", "chronology.json"):
             (run / stale_review).unlink(missing_ok=True)
-        if instruction:
+        if restore:
+            _progress(run, meta, "正在恢复上一稿并重新核验")
+            replace_bytes(run / "candidate.md", previous.encode("utf8"))
+        elif instruction:
             _progress(run, meta, "正在按意见修改正文")
-            backup = Path(tempfile.mkdtemp(prefix="before-revision-", dir=run))
-            (backup / "candidate.md").write_bytes((run / "candidate.md").read_bytes())
             prompt = run / "author_revision.md"
             prompt.write_text(
                 f"读取 {run / 'candidate.md'} 和 {run / 'approved_overview.md'}。"
@@ -554,7 +570,7 @@ def expand(root: Path, book_id: str, chapter: int, revision: str, *, preview=Fal
                 + json.dumps(instruction, ensure_ascii=False)
                 + "\n不要修改文件，最终仅输出完整 Markdown 正文，从 # 标题 开始。", encoding="utf8")
             execute(prompt, run / "author_revision.result.md", run, capture_candidate=True)
-        elif resume_candidate:
+        elif resume_candidate and not redraft:
             print(f"复用第 {chapter:04d} 章候选稿，重新审读后归档。", flush=True)
         else:
             for stage in ("draft", "deep_edit"):
@@ -572,6 +588,12 @@ def expand(root: Path, book_id: str, chapter: int, revision: str, *, preview=Fal
         prior_hook = json.loads(_read(project / "chapter_state.json")).get("notes_for_next_chapter", "")
         if preview:
             review_and_archive(run, project, chapter, preview=True)
+            folder = meta.get("backup_name", "")
+            if re.fullmatch(r"before-revision-[\w-]+", folder):
+                prior = _read(run / folder / "candidate.md")
+                if prior:
+                    replace_bytes(run / "previous_preview.md", prior.encode("utf8"))
+                    meta["previous_preview_hash"] = _hash(prior)
             meta.update(status="pending", preview_digest=preview_digest(run))
             _progress(run, meta, "正文已生成，等待你确认归档")
             return run / "candidate.md"
@@ -608,7 +630,7 @@ def finish_archive(project, run, chapter, revision, meta, prior_hook, archived):
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=("prepare", "ask", "revise", "summarize", "expand", "preview", "adjust", "confirm"))
+    parser.add_argument("action", choices=("prepare", "ask", "revise", "summarize", "expand", "preview", "adjust", "confirm", "redraft", "restore"))
     parser.add_argument("--book", required=True)
     parser.add_argument("--chapter", type=int, required=True)
     parser.add_argument("--question")
@@ -618,9 +640,10 @@ def main() -> None:
     args = parser.parse_args()
     if args.action == "prepare":
         print(f"写前总览已准备：{prepare(ROOT, args.book, args.chapter, args.question or '')}", flush=True)
-    elif args.action in ("preview", "adjust"):
+    elif args.action in ("preview", "adjust", "redraft", "restore"):
         expand(ROOT, args.book, args.chapter, args.revision, preview=True,
-               instruction=args.question if args.action == "adjust" else "", digest=args.digest)
+               instruction=args.question if args.action == "adjust" else "", digest=args.digest,
+               redraft=args.action == "redraft", restore=args.action == "restore")
     elif args.action == "confirm":
         confirm(ROOT, args.book, args.chapter, args.revision, args.digest)
     elif args.action == "ask":

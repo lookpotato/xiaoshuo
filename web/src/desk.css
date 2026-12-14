@@ -122,3 +122,12 @@ body{background:var(--paper)}
 .storydesk textarea{display:block;width:100%;min-height:280px;height:55vh;padding:18px clamp(14px,3vw,40px);font:16px/2 "Microsoft YaHei",sans-serif;color:var(--ink);background:white;border:1px solid var(--line);border-radius:8px;resize:vertical}
 .storydesk footer{margin-top:12px}
 @media(max-width:620px){.storydesk{padding:12px}.doc-pills button{padding:6px}.storydesk header .solid{padding:10px;font-size:12px}.storydesk select{max-width:34%}}
+
+.changes{margin:14px 0;padding:14px;background:#f5f5ef;border-radius:10px;font-size:14px}
+.changes summary,.reader-feedback-page details>summary{cursor:pointer;color:var(--green);font-size:14px}
+.differences{max-height:50vh;overflow:auto;line-height:1.85;margin:10px 0}
+.differences small{color:var(--muted)}
+.differences section p{white-space:pre-wrap;overflow-wrap:anywhere;background:#faebe2;margin:4px 0;padding:10px;font-size:15px}
+.differences section .added{background:#e3efe7}
+.differences b{margin-right:10px;font-size:12px}
+.reader-feedback-page details.panel:not([open]){padding:15px}

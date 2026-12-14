@@ -1,3 +1,4 @@
+import Changes from "./Changes";
 import { useState, useEffect, useRef } from "react";
 import { api } from "../api";
 
@@ -5,7 +6,7 @@ const post = (path, body) => api("/api/overview-handoff/" + path, {
   method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(body)
 });
 
-const tasks = {prepare:"正在构思", preview:"正在生成正文", adjust:"正在修改正文", confirm:"正在归档"};
+const tasks = {prepare:"正在构思", preview:"正在生成正文", adjust:"正在修改正文", confirm:"正在归档",redraft:"正在重新生成正文",restore:"正在重新核验上一稿"};
 
 export default function Compose({ reloadVersion, book, version, active, onStart, onCancel, onTools, onNotice, refresh }) {
   const chapter = book.next_chapter_number;
@@ -76,6 +77,8 @@ export default function Compose({ reloadVersion, book, version, active, onStart,
   async function start(action) {
     if (locked) return;
     if (action === "prepare" && pending && !window.confirm("重新准备将保留上次保存的构思。未保存的修改请先复制。继续吗？")) return;
+    if (action==="redraft" && !window.confirm("按当前构思重新生成正文？当前稿会留作对照，完成后仍需确认归档。"))return;
+    if (action==="restore" && !window.confirm("重新审读上一稿？审读完成后请再次核对正文。"))return;
     setBusy(action); setFailure("");
     try {
       const params = {book_id:book.id,chapter, revision:workspace.revision};
@@ -87,7 +90,7 @@ export default function Compose({ reloadVersion, book, version, active, onStart,
       }
       if(action==="save"){onNotice("构思已保存");return;}
       if(action==="prepare") params.request=request;
-      if(action==="confirm" || action==="adjust") params.digest=preview.digest;
+      if(["confirm","adjust","redraft","restore"].includes(action)) params.digest=preview.digest;
       if(action==="adjust") params.question=(quote ? "只修改选中片段「"+quote+"」。" : "") + advice.trim();
       const result = await post(action,params);
       setJob(result.run); onStart(result.run);
@@ -102,7 +105,7 @@ export default function Compose({ reloadVersion, book, version, active, onStart,
     if(selected) setQuote(selected);
   }
 
-  const stage = preview && !editing ? 3 : (drafting || job) && ["overview_adjust","overview_preview"].includes(task?.kind) ? 2 : 1;
+  const stage = preview && !editing ? 3 : (drafting || job) && ["overview_adjust","overview_preview","overview_restore","overview_redraft"].includes(task?.kind) ? 2 : 1;
   const initial=workspace?.status==="none";
   return <section className="compose">
     <header className="compose-head"><h2>第 {chapter} 章</h2>
@@ -123,11 +126,15 @@ export default function Compose({ reloadVersion, book, version, active, onStart,
           onChange={e=>{setRequest(e.target.value);sessionStorage.setItem("request/"+key,e.target.value)}}/></label>
         <footer><span>先看构思，确认后再写正文</span><button className="solid" disabled={version<18} onClick={()=>start("prepare")}>开始构思 <b>→</b></button></footer>
       </> : preview && !editing ? <>
+        {preview.previous && <Changes before={preview.previous} after={preview.content}>
+          <button className="link" disabled={!!advice.trim()} onClick={()=>start("restore")}>恢复上一稿并重新审读</button>
+        </Changes>}
         <div className="paper" ref={reading} onMouseUp={selectText} onTouchEnd={selectText} onKeyUp={selectText}>{preview.content.split(/\r?\n/).filter(s=>s.trim()).map((s,i)=>i?<p key={i}>{s}</p>:<h3 key={i}>{s.replace(/^#\s*/,"")}</h3>)}</div>
         <div className="revision-box">
         {quote && <blockquote>{quote} <button className="link" onClick={()=>setQuote("")}>取消选段</button></blockquote>}
         <textarea aria-label="修改意见" rows="2" value={advice} maxLength={1100} placeholder="可以选中一段正文，再告诉我怎么改。" onChange={e=>setAdvice(e.target.value)}/>
         <footer><button className="link" onClick={()=>setEditing(true)}>回看构思</button>
+          <button className="link" disabled={!!advice.trim()} onClick={()=>start("redraft")}>重新生成</button>
           <button className="link" disabled={!advice.trim()} onClick={()=>start("adjust")}>按意见修改</button>
           <button className="solid" disabled={!!advice.trim()} onClick={()=>start("confirm")}>确认归档</button></footer>
         </div>

@@ -61,6 +61,39 @@ class OverviewHandoffTests(unittest.TestCase):
                 service.confirm(*args, rev, digest)
             archive.assert_called_once_with(self.run, self.project, 3)
 
+    def test_revision_restores_only_the_verified_previous_text(self):
+        args = self.root, "book", 3
+        rev = service.workspace(*args)["revision"]
+        candidate = self.run / "candidate.md"
+
+        def edit(prompt, output, run, **kwargs):
+            if prompt.name == "author_revision.md":
+                candidate.write_text("第二版", encoding="utf8")
+            elif prompt.name == "draft.md":
+                candidate.write_text("重新生成" if candidate.exists() else "第一版", encoding="utf8")
+
+        with patch.object(service, "sync_overview_context"), patch.object(service, "execute", side_effect=edit), \
+                patch.object(service, "review_and_archive") as review:
+            service.expand(*args, rev, preview=True)
+            original = service.workspace(*args)["preview"]
+            service.expand(*args, rev, preview=True, instruction="修改开头", digest=original["digest"])
+            changed = service.workspace(*args)["preview"]
+            self.assertEqual(changed["previous"], "第一版")
+            self.assertEqual(changed["content"], "第二版")
+            with self.assertRaisesRegex(ValueError, "已变化"):
+                service.expand(*args, rev, preview=True, redraft=True, digest=original["digest"])
+            service.expand(*args, rev, preview=True, restore=True, digest=changed["digest"])
+            restored = service.workspace(*args)["preview"]
+            self.assertEqual(restored["content"], "第一版")
+            self.assertEqual(restored["previous"], "第二版")
+            service.expand(*args, rev, preview=True, redraft=True, digest=restored["digest"])
+            latest = service.workspace(*args)["preview"]
+            self.assertEqual(latest["content"], "重新生成")
+            (self.run / "previous_preview.md").write_text("changed")
+            with self.assertRaisesRegex(ValueError, "上一稿"):
+                service.expand(*args, rev, preview=True, restore=True, digest=latest["digest"])
+            self.assertEqual(review.call_count, 4)
+
     def test_overview_change_retires_preview(self):
         args = self.root, "book", 3
         initial = service.workspace(*args)

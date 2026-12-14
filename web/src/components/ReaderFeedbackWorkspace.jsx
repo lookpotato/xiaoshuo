@@ -1,3 +1,4 @@
+import Changes from "./Changes";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 
@@ -17,6 +18,7 @@ const reviewModes = [
 
 export default function ReaderFeedbackWorkspace({ book, apiVersion, onNotice, initialChapter }) {
   const readableChapters = book.chapters.filter((item) => item.number <= book.last_completed_chapter);
+  const loadId = useRef(0);
   const [chapterNumber, setChapterNumber] = useState(initialChapter || readableChapters[0]?.number || 0);
   const [chapter, setChapter] = useState(null);
   const [items, setItems] = useState([]);
@@ -44,6 +46,7 @@ export default function ReaderFeedbackWorkspace({ book, apiVersion, onNotice, in
   const readerRef = useRef(null);
 
   useEffect(() => {
+    loadId.current++;
     const available = book.chapters.filter((item) => item.number <= book.last_completed_chapter);
     setChapterNumber(available.some(c=>c.number===initialChapter) ? initialChapter : available[0]?.number || 0);
     setChapter(null); setItems([]); setVersions([]); setManualEdits([]); setSelectedVersion("current");
@@ -55,11 +58,13 @@ export default function ReaderFeedbackWorkspace({ book, apiVersion, onNotice, in
 
   const load = useCallback(async () => {
     if (!chapterNumber) return;
+    const id = ++loadId.current;
     try {
       const [latestChapter, feedback] = await Promise.all([
         api(`/api/chapter?book_id=${encodeURIComponent(book.id)}&number=${chapterNumber}`),
         api(`/api/reader-feedback?book_id=${encodeURIComponent(book.id)}&chapter=${chapterNumber}`),
       ]);
+      if(id!==loadId.current)return;
       setChapter(feedback.current || latestChapter); setItems(feedback.items); setVersions(feedback.versions || []); setManualEdits(feedback.manual_edits || []); setCategories(feedback.categories); setFeedbackRuns(feedback.runs || []);
     } catch (error) { onNotice(error.message); }
   }, [book.id, chapterNumber, onNotice]);
@@ -67,14 +72,16 @@ export default function ReaderFeedbackWorkspace({ book, apiVersion, onNotice, in
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     if (!chapterNumber) return undefined;
+    let stopped=false;
     const timer = window.setInterval(async () => {
       try {
         const feedback = await api(`/api/reader-feedback?book_id=${encodeURIComponent(book.id)}&chapter=${chapterNumber}`);
+        if(stopped)return;
         setItems(feedback.items); setVersions(feedback.versions || []); setManualEdits(feedback.manual_edits || []); setCategories(feedback.categories); setFeedbackRuns(feedback.runs || []);
         if (selectedVersion === "current") setChapter(feedback.current);
       } catch { /* 下一次轮询继续 */ }
     }, 3000);
-    return () => window.clearInterval(timer);
+    return () => {stopped=true;window.clearInterval(timer)};
   }, [book.id, chapterNumber, selectedVersion]);
 
   const openFeedbackRun = useCallback(async (run) => {
@@ -280,7 +287,10 @@ export default function ReaderFeedbackWorkspace({ book, apiVersion, onNotice, in
   return <section className="reader-feedback-page">
     <article className="panel feedback-intro">
       <div><p className="eyebrow">CO-AUTHOR REVIEW</p><h2>读者反馈</h2><p>你可以直接修改正文；保存后会自动对比原文，由 AI 分析修改效果和可吸收的写法。也可以留言，让作者给出修订建议。</p></div>
-      <label>当前章节<select value={chapterNumber} onChange={(event) => { setChapterNumber(Number(event.target.value)); setSelectedVersion("current"); setReceipt(null); setQuote(""); setEditing(false); setEditError(""); }}>{readableChapters.map((item) => <option key={item.number} value={item.number}>第 {item.number} 章 · {item.title}</option>)}</select></label>
+      <label>当前章节<select value={chapterNumber} disabled={busy} onChange={(event) => {
+        if (((editing && editText!==chapter?.content)||comment.trim())&&!window.confirm("当前章节有未保存的内容。放弃并切换章节？"))return;
+        loadId.current++;setChapter(null);setItems([]);setVersions([]);setManualEdits([]);setComment("");setSelectedFeedbackRun(null);setFeedbackRunLog(null);setFeedbackRuns([]);
+        setChapterNumber(Number(event.target.value)); setSelectedVersion("current"); setReceipt(null); setQuote(""); setEditing(false); setEditError(""); }}>{readableChapters.map((item) => <option key={item.number} value={item.number}>第 {item.number} 章 · {item.title}</option>)}</select></label>
     </article>
 
     {receipt && <article className="revision-receipt" role="status">
@@ -290,16 +300,17 @@ export default function ReaderFeedbackWorkspace({ book, apiVersion, onNotice, in
     {apiVersion < 14 && <div className="stale-version-warning" role="alert">请重启工作台服务，启用保存后的自动对比分析。</div>}
     {apiVersion >= 14 && apiVersion < 16 && <div className="stale-version-warning" role="alert">请重启工作台服务，启用手动改稿的作者规则和中文语言库候选。</div>}
 
-    {manualEdits.length > 0 && <article className="panel manual-edit-history"><div className="panel-head"><div><p className="eyebrow">YOUR EDITS</p><h2>手动修改与 AI 复盘</h2></div><span className="count-label">{manualEdits.length} 次</span></div><p>每次保存都保留原文和修改稿。AI 会逐项对比，并提出适合作者或中文语言库的候选；由你确认后才会入库。</p>{manualEdits.slice(0, 6).map((edit, index) => <details key={edit.id} defaultOpen={index === 0}><summary>{new Date(edit.receipt.applied_at).toLocaleString("zh-CN")} · {edit.status === "completed" ? "分析完成" : edit.status === "failed" ? "分析失败" : edit.status === "unavailable" ? "旧记录无分析" : "AI 正在分析"}</summary><div className="manual-edit-analysis"><h3>原文对比</h3><pre>{edit.comparison || "此记录保存时尚未生成逐行对比。"}{edit.comparison_truncated ? "\n…对比过长，已截取前段" : ""}</pre><h3>写法复盘</h3>{edit.status === "completed" ? <pre>{edit.analysis}</pre> : <p>{edit.status === "failed" || edit.status === "unavailable" ? edit.error || "分析失败，可在运行记录查看日志。" : "AI 正在阅读本次修改，完成后会显示在这里。"}</p>}{edit.status === "completed" && edit.structured_analysis && !edit.learning_candidates?.length && <p>本次改动没有足够可推广的写法，保留为本章经验。</p>}{edit.status === "completed" && edit.learning_candidates?.map((candidate, candidateIndex) => <div className="manual-learning-candidate" key={candidateIndex}><strong>{candidate.principle}</strong><p>建议范围：{candidate.recommended_scope === "shared_language" ? "中文语言库" : "作者规则"} · {candidate.confidence === "high" ? "高把握" : "中等把握"}</p><p>适用：{candidate.applies_when}</p><p>边界：{candidate.avoid}</p><p>依据：{candidate.rationale}</p>{edit.promotions?.[String(candidateIndex)] ? <span>已加入{edit.promotions[String(candidateIndex)].scope_label}</span> : <button className="button ghost" disabled={busy || apiVersion < 16} onClick={() => promoteManualLearning(edit, candidateIndex)}>确认加入{candidate.recommended_scope === "shared_language" ? "中文语言库" : "作者规则"}</button>}</div>)}{(["failed", "unavailable"].includes(edit.status) || (edit.status === "completed" && !edit.structured_analysis)) && edit.can_analyze && <button className="button ghost" disabled={busy || (edit.status === "completed" && apiVersion < 16)} onClick={() => retryManualAnalysis(edit)}>{edit.status === "completed" ? "补做经验候选" : edit.status === "unavailable" ? "补做分析" : "重新分析"}</button>}</div></details>)}</article>}
+    {manualEdits.length > 0 && <details className="panel manual-edit-history"><summary>手改记录与复盘 · {manualEdits.length} 次</summary><div className="panel-head"><div><p className="eyebrow">YOUR EDITS</p><h2>手动修改与 AI 复盘</h2></div><span className="count-label">{manualEdits.length} 次</span></div><p>每次保存都保留原文和修改稿。AI 会逐项对比，并提出适合作者或中文语言库的候选；由你确认后才会入库。</p>{manualEdits.slice(0, 6).map((edit, index) => <details key={edit.id} defaultOpen={index === 0}><summary>{new Date(edit.receipt.applied_at).toLocaleString("zh-CN")} · {edit.status === "completed" ? "分析完成" : edit.status === "failed" ? "分析失败" : edit.status === "unavailable" ? "旧记录无分析" : "AI 正在分析"}</summary><div className="manual-edit-analysis"><h3>原文对比</h3><pre>{edit.comparison || "此记录保存时尚未生成逐行对比。"}{edit.comparison_truncated ? "\n…对比过长，已截取前段" : ""}</pre><h3>写法复盘</h3>{edit.status === "completed" ? <pre>{edit.analysis}</pre> : <p>{edit.status === "failed" || edit.status === "unavailable" ? edit.error || "分析失败，可在运行记录查看日志。" : "AI 正在阅读本次修改，完成后会显示在这里。"}</p>}{edit.status === "completed" && edit.structured_analysis && !edit.learning_candidates?.length && <p>本次改动没有足够可推广的写法，保留为本章经验。</p>}{edit.status === "completed" && edit.learning_candidates?.map((candidate, candidateIndex) => <div className="manual-learning-candidate" key={candidateIndex}><strong>{candidate.principle}</strong><p>建议范围：{candidate.recommended_scope === "shared_language" ? "中文语言库" : "作者规则"} · {candidate.confidence === "high" ? "高把握" : "中等把握"}</p><p>适用：{candidate.applies_when}</p><p>边界：{candidate.avoid}</p><p>依据：{candidate.rationale}</p>{edit.promotions?.[String(candidateIndex)] ? <span>已加入{edit.promotions[String(candidateIndex)].scope_label}</span> : <button className="button ghost" disabled={busy || apiVersion < 16} onClick={() => promoteManualLearning(edit, candidateIndex)}>确认加入{candidate.recommended_scope === "shared_language" ? "中文语言库" : "作者规则"}</button>}</div>)}{(["failed", "unavailable"].includes(edit.status) || (edit.status === "completed" && !edit.structured_analysis)) && edit.can_analyze && <button className="button ghost" disabled={busy || (edit.status === "completed" && apiVersion < 16)} onClick={() => retryManualAnalysis(edit)}>{edit.status === "completed" ? "补做经验候选" : edit.status === "unavailable" ? "补做分析" : "重新分析"}</button>}</div></details>)}</details>}
 
     <div className="feedback-workspace">
       <article className="panel feedback-reader" onMouseUp={captureSelection} ref={readerRef}>
         <div className="feedback-reader-head"><span>{editing ? "正在编辑最新正式稿" : isCurrent ? "最新正式稿 · 可继续评审" : `草稿箱 · ${displayedChapter?.label || "历史版本"}`}</span><div className="feedback-reader-tools"><small>{isCurrent ? (reviewMode === "chapter_interview" ? "整章阅读，不针对单句圈选" : "拖动选中文字，即可带入右侧反馈") : "历史版本仅供对照，不能在旧稿上继续留言"}</small>{isCurrent && !editing && <button className="button ghost" disabled={apiVersion < 14} onClick={beginEdit}>编辑正文</button>}</div></div>
-        {editing ? <div className="feedback-manual-editor" data-unsaved={editText!==chapter?.content?"true":undefined}><p>直接修改正文并保存。章节标题保持原样；修改前版本会放入草稿箱，过期验收会撤销。</p><textarea aria-label="编辑章节正文" value={editText} onChange={(event) => setEditText(event.target.value)} /><div className="feedback-manual-actions"><button className="button primary" disabled={busy || editText === chapter?.content} onClick={saveEdit}>{busy ? "保存中…" : "保存修改"}</button><button className="button ghost" disabled={busy} onClick={() => { setEditing(false); setEditError(""); }}>取消</button></div>{editError && <p className="feedback-error" role="alert">{editError}</p>}</div> : <><h2>{lines[0]?.replace(/^#\s*/, "")}</h2>{lines.slice(1).filter((line) => line.trim() && !/^---$/.test(line.trim()) && !/^## Metadata/.test(line)).map((line, index) => <p key={index}>{line.replace(/^#+\s*/, "")}</p>)}</>}
+        {!isCurrent && archivedVersion && chapter && <Changes before={archivedVersion.content} after={chapter.content}/>}
+        {editing ? <div className="feedback-manual-editor" data-unsaved={editText!==chapter?.content?"true":undefined}><p>直接修改正文并保存。章节标题保持原样；修改前版本会放入草稿箱，过期验收会撤销。</p><textarea aria-label="编辑章节正文" value={editText} onChange={(event) => setEditText(event.target.value)} /><div className="feedback-manual-actions"><button className="button primary" disabled={busy || editText === chapter?.content} onClick={saveEdit}>{busy ? "保存中…" : "保存修改"}</button><button className="button ghost" disabled={busy} onClick={() => { if(editText!==chapter?.content&&!window.confirm("放弃未保存的修改？"))return; setEditing(false); setEditError(""); }}>取消</button></div>{editError && <p className="feedback-error" role="alert">{editError}</p>}</div> : <><h2>{lines[0]?.replace(/^#\s*/, "")}</h2>{lines.slice(1).filter((line) => line.trim() && !/^---$/.test(line.trim()) && !/^## Metadata/.test(line)).map((line, index) => <p key={index}>{line.replace(/^#+\s*/, "")}</p>)}</>}
       </article>
 
       <aside className="feedback-side">
-        <section className="panel feedback-runs">
+        <details className="panel feedback-runs"><summary>反馈任务与日志</summary>
           <div className="panel-head"><div><p className="eyebrow">FEEDBACK RUNS</p><h2>读者反馈运行记录</h2></div><span className="count-label">{feedbackRuns.length} 条</span></div>
           <p className="panel-copy">这里显示本章的整章提问、作者判断和连续对话正在运行什么。</p>
           <div className="feedback-run-list">{feedbackRuns.length ? feedbackRuns.map((run) => <div className={`feedback-run-row ${run.id === selectedFeedbackRun?.id ? "active" : ""}`} key={run.id}>
@@ -308,16 +319,16 @@ export default function ReaderFeedbackWorkspace({ book, apiVersion, onNotice, in
             <button className="log-button" onClick={() => openFeedbackRun(run)}>{run.id === selectedFeedbackRun?.id ? "刷新日志" : "查看日志"}</button>
           </div>) : <div className="empty">本章暂无后台运行记录</div>}</div>
           {feedbackRunLog && <pre className="feedback-run-log">{feedbackRunLog.content || feedbackRunLog.error_summary || "暂无日志输出"}</pre>}
-        </section>
-        <section className="panel draft-vault">
+        </details>
+        <details className="panel draft-vault"><summary>历史版本 · {versions.length} 份</summary>
           <div className="panel-head"><div><p className="eyebrow">VERSIONS</p><h2>草稿箱</h2></div><span className="count-label">{versions.length} 份</span></div>
           <p>正式稿永远优先显示；生成草稿、候选稿和每次应用前的原文留在这里对照。</p>
           <div className="version-list">
             <button className={isCurrent ? "active" : ""} onClick={() => { setSelectedVersion("current"); setQuote(""); }}>最新正式稿<span>继续评审此版本</span></button>
-            {versions.map((version) => <button className={selectedVersion === version.id ? "active" : ""} key={version.id} onClick={() => { setSelectedVersion(version.id); setQuote(""); }}>{version.label}<span>{new Date(version.created_at).toLocaleString("zh-CN")}</span></button>)}
+            {versions.map((version) => <button disabled={editing} className={selectedVersion === version.id ? "active" : ""} key={version.id} onClick={() => { setSelectedVersion(version.id); setQuote(""); }}>{version.label}<span>{new Date(version.created_at).toLocaleString("zh-CN")}</span></button>)}
           </div>
-        </section>
-        <form className="panel feedback-form" onSubmit={submit}>
+        </details>
+        <form className="panel feedback-form" data-unsaved={comment.trim()?"true":undefined} onSubmit={submit}>
           <div className="panel-head"><div><p className="eyebrow">MARK</p><h2>哪里不舒服</h2></div></div>
           <details className="review-mode-picker">
             <summary>审稿方式：{reviewModes.find((mode) => mode.id === reviewMode)?.title}（可选）</summary>
