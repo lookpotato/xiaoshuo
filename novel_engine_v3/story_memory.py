@@ -73,7 +73,26 @@ def planning_notes(project, chapter):
         lines.extend(older[:5])
     return "\n".join(lines)
 
-def relevant_lessons(project, book_id, plan):
+def lesson_catalog(project, book_id):
+    rules = read_object(project / "feedback_learning.json").get("rules")
+    catalog = {}
+    for rule in rules if isinstance(rules, list) else []:
+        if not isinstance(rule, dict) or rule.get("scope") != "book" or rule.get("book_id") != book_id:
+            continue
+        principle, applies = rule.get("principle"), rule.get("applies_when")
+        if not all(isinstance(x, str) and x.strip() for x in (principle, applies)):
+            continue
+        # Descriptive fields, not evidence counts or timestamps, determine the version.
+        texts = [book_id, principle.strip(), applies.strip(), str(rule.get("avoid") or "").strip()]
+        key = hashlib.sha256(json.dumps(texts, ensure_ascii=False).encode()).hexdigest()
+        tags = rule.get("tags")
+        catalog[key] = {"key": key, "principle": texts[1], "when": texts[2], "avoid": texts[3],
+                        "tags": [t for t in tags if isinstance(t, str) and len(t) >= 2]
+                        if isinstance(tags, list) else []}
+    return catalog
+
+
+def relevant_lessons(project, book_id, plan, *, paused=()):
     """Select book-local craft notes only; never mix them into prose facts."""
     context = json.dumps([plan.get(k) for k in (
         "immediate_goal", "central_choice", "central_conflict", "scene_plan", "reader_payoff"
@@ -83,23 +102,17 @@ def relevant_lessons(project, book_id, plan):
                 if not set(w[i:i + 2]) & set("的了在与和或把被是有于这那也而才让")}
 
     terms = pairs(context)
-    rules = read_object(project / "feedback_learning.json").get("rules")
     ranked = []
-    for rule in rules if isinstance(rules, list) else []:
-        if not isinstance(rule, dict) or rule.get("scope") != "book" or rule.get("book_id") != book_id:
+    for key, rule in lesson_catalog(project, book_id).items():
+        if key in paused:
             continue
-        principle = rule.get("principle")
-        applies = rule.get("applies_when")
-        if not all(isinstance(x, str) and x.strip() for x in (principle, applies)):
-            continue
-        tags = rule.get("tags")
-        tags = [t for t in tags if isinstance(t, str) and len(t) >= 2] if isinstance(tags, list) else []
+        principle, applies, tags = rule["principle"], rule["when"], rule["tags"]
         hits = sorted({t for t in tags if t in context})
         shared = terms & pairs(applies + " " + " ".join(tags))
         if len(shared) < 3 and not hits:
             continue
         ranked.append((len(shared) + 3 * len(hits), {
-            "principle": principle.strip()[:200], "when": applies[:150],
+            "key": key, "principle": principle.strip()[:200], "when": applies[:150],
             "avoid": str(rule.get("avoid") or "")[:150], "matches": (hits or sorted(shared))[:5],
         }))
     chosen = {}

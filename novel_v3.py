@@ -17,6 +17,7 @@ from datetime import datetime
 
 from novel_engine_v3 import AuthorEngine, V3ValidationError
 from novel_engine_v3.archive_io import archive_lock, install
+from novel_engine_v3.lesson_review import observations
 from novel_engine_v3.threads import check_events, current, timeline
 from novel_engine_v3.local_edits import anchors, apply_edits
 from novel_engine_v3.engine import WORKFLOW, LEGACY_WORKFLOW
@@ -120,7 +121,7 @@ def normalize_plan_json(path: Path) -> bool:
     return True
 
 
-def save_chapter_review(run: Path, project: Path, chapter: int, final_path: Path) -> Path:
+def save_chapter_review(run: Path, project: Path, chapter: int, final_path: Path, *, lessons=None) -> Path:
     reader_path = run / "reader_review.json"
     continuity_path = run / "continuity_review.json"
     if not reader_path.is_file() or not continuity_path.is_file():
@@ -143,6 +144,8 @@ def save_chapter_review(run: Path, project: Path, chapter: int, final_path: Path
             "handoff_facts": continuity.get("handoff_facts", []),
         },
     }
+    if lessons:
+        review["lesson_observations"] = lessons
     if "story_events" in continuity:
         review["story_events"] = continuity["story_events"]
     destination = project / "chapter_reviews" / f"{chapter:04d}.json"
@@ -340,7 +343,8 @@ def _archive_locked(run: Path, project: Path, chapter: int) -> Path:
             staged.write_bytes(content)
             (stage / "reader_review.json").write_bytes((run / "reader_review.json").read_bytes())
             (stage / "continuity_review.json").write_bytes(encode(delta))
-            review = save_chapter_review(stage, stage, chapter, staged)
+            review = save_chapter_review(stage, stage, chapter, staged,
+                                         lessons=observations(run, delta, body))
             target = project / "chapter_reviews" / review.name
             files.append((target, target.read_bytes() if target.exists() else None, review.read_bytes()))
         if approved:

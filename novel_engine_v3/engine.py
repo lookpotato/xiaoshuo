@@ -16,6 +16,7 @@ from pathlib import Path
 from novel_engine_v3.agency import (
     CHARACTER_GUIDE, CONTINUITY_GUIDE, DIRECTOR_GUIDE, agency_brief, opportunities,
 )
+from novel_engine_v3.lesson_review import LESSON_GUIDE, paused_keys
 from novel_engine_v3.rhythm import READER_GUIDE, planning_summary
 from novel_engine_v3.threads import brief, timeline, EVENT_CONTRACT
 from novel_engine_v3.story_memory import planning_notes, relevant_lessons
@@ -291,6 +292,7 @@ class AuthorEngine:
         director += DIRECTOR_GUIDE
         characters += CHARACTER_GUIDE
         continuity += CONTINUITY_GUIDE
+        continuity += f"\n本章推荐经验路径 `{run / 'scene_lessons.json'}`。\n" + LESSON_GUIDE
         return {"director": director, "characters": characters, "author_room": room, "scene_seed": seed,
                 "draft": draft, "deep_edit": edit, "reader": reader, "continuity": continuity}
 
@@ -298,7 +300,9 @@ class AuthorEngine:
         """Give the prose call a small factual boundary without planning prose."""
         manifest = _json(run / "manifest.json")
         plan = _json(plan_path(self.root, Path(manifest["project"]), manifest["chapter"]))
-        lessons = relevant_lessons(Path(manifest["project"]), manifest.get("book_id"), plan)
+        book_id = manifest.get("book_id", "")
+        lessons = relevant_lessons(Path(manifest["project"]), book_id, plan,
+                                   paused=paused_keys(self.root, book_id))
         (run / "scene_lessons.json").write_text(json.dumps(lessons, ensure_ascii=False, indent=2), encoding="utf-8")
         facts = [f"# 第 {manifest['chapter']} 章简要写作依据",
                  "以下只确定故事方向与事实边界，不要求逐项写进正文或对白。"]
