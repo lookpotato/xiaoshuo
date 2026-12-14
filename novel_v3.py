@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
+import time
 import json
 import os
 import re
@@ -182,26 +184,42 @@ def execute(prompt: Path, output: Path, run_dir: Path, *, capture_candidate: boo
     isolated_cwd = Path(tempfile.mkdtemp(prefix="xiaoshuo-v3-"))
     manifest_path = run_dir / "manifest.json"
     book_id = json.loads(manifest_path.read_text(encoding="utf-8-sig")).get("book_id") if manifest_path.is_file() else None
+    started = time.monotonic()
+    success = False
     try:
-        result = subprocess.run(
-            [*novel_codex_model.exec_prefix(str(codex), book_id, ROOT), "--ephemeral", "--skip-git-repo-check",
-             "-C", str(isolated_cwd),
-             "--add-dir", str(ROOT), "--add-dir", str(run_dir),
-             "--sandbox", "read-only" if capture_candidate or read_only else "workspace-write",
-             "--config", 'approval_policy="never"',
-             "--output-last-message", str(output), "-"],
-            cwd=isolated_cwd,
-            input=prompt.read_text(encoding="utf-8"),
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-        )
+        try:
+            result = subprocess.run(
+                [*novel_codex_model.exec_prefix(str(codex), book_id, ROOT), "--ephemeral", "--skip-git-repo-check",
+                 "-C", str(isolated_cwd),
+                 "--add-dir", str(ROOT), "--add-dir", str(run_dir),
+                 "--sandbox", "read-only" if capture_candidate or read_only else "workspace-write",
+                 "--config", 'approval_policy="never"',
+                 "--output-last-message", str(output), "-"],
+                cwd=isolated_cwd,
+                input=prompt.read_text(encoding="utf-8"),
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+        finally:
+            shutil.rmtree(isolated_cwd, ignore_errors=True)
+        if result.returncode:
+            raise V3ValidationError(f"阶段失败：{prompt.name}，退出码 {result.returncode}")
+        if capture_candidate:
+            accept_deep_edit(run_dir, output)
+
+        success = True
     finally:
-        shutil.rmtree(isolated_cwd, ignore_errors=True)
-    if result.returncode:
-        raise V3ValidationError(f"阶段失败：{prompt.name}，退出码 {result.returncode}")
-    if capture_candidate:
-        accept_deep_edit(run_dir, output)
+        try:
+            with (run_dir / "stage_metrics.jsonl").open("a", encoding="utf-8") as log:
+                log.write(json.dumps({
+                    "stage": prompt.stem, "success": success,
+                    "seconds": round(time.monotonic() - started, 2),
+                    "prompt_bytes": prompt.stat().st_size,
+                    "reply_bytes": output.stat().st_size if success and output.exists() else None,
+                }) + "\n")
+        except OSError as exc:
+            print(f"未能记录阶段耗时：{exc}", flush=True)
 
 
 def archive_chapter(run: Path, project: Path, chapter: int) -> Path:
@@ -302,16 +320,50 @@ def read_reader_review(review_path: Path, chapter: int) -> dict:
 
 def review_and_archive(run: Path, project: Path, chapter: int) -> Path:
     review_path = run / "reader_review.json"
-    if not review_path.is_file():
-        execute(run / "reader.md", run / "reader.resume.result.md", run)
-    review = read_reader_review(review_path, chapter)
-    for _ in range(MAX_READER_REPAIRS):
+    candidate = run / "candidate.md"
+    binding = run / "reader_candidate.sha256"
+    def digest():
+        return hashlib.sha256(candidate.read_bytes()).hexdigest()
+
+    def reread(output):
+        review_path.unlink(missing_ok=True)
+        before = digest()
+        binding.write_text("pending", encoding="ascii")
+        execute(run / "reader.md", output, run)
+        result = read_reader_review(review_path, chapter)
+        if before != digest():
+            raise V3ValidationError("审读期间候选稿发生变化，请重新审读")
+        binding.write_text(before, encoding="ascii")
+        return result
+
+    stale = binding.read_text() != digest() if binding.exists() else (run / "manifest.json").exists()
+    if not review_path.is_file() or stale:
+        review = reread(run / "reader.resume.result.md")
+    else:
+        review = read_reader_review(review_path, chapter)
+        binding.write_text(digest(), encoding="ascii")
+
+    # Keep the repair budget across resume, including legacy packages.
+    history = sorted(int(p.stem.split(".")[-1]) for p in run.glob("reader_review.before_repair.*.json")
+                     if p.stem.split(".")[-1].isdigit())
+    baseline = run / "repair_baseline.json"
+    overview = run / "approved_overview.md"
+    revision = hashlib.sha256(overview.read_bytes()).hexdigest() if overview.exists() else ""
+    budget = json.loads(baseline.read_text()) if baseline.exists() else {"revision": revision, "start": 0}
+    if budget["revision"] != revision:
+        budget = {"revision": revision, "start": len(history)}
+    if not baseline.exists() or json.loads(baseline.read_text()) != budget:
+        temporary = baseline.with_suffix(".tmp")
+        temporary.write_text(json.dumps(budget), encoding="ascii")
+        temporary.replace(baseline)
+    used = len(history) - budget["start"]
+    for index in range(max(0, MAX_READER_REPAIRS - used)):
         if not review["blocking"]:
             break
-        prior_reviews = list(run.glob("reader_review.before_repair.*.json"))
-        attempt = len(prior_reviews) + 1
+        attempt = max(history, default=0) + index + 1
         saved_review = run / f"reader_review.before_repair.{attempt}.json"
         shutil.copy2(review_path, saved_review)
+        shutil.copy2(candidate, run / f"candidate.before_repair.{attempt}.md")
         repair_prompt = run / f"repair.{attempt}.md"
         repair_output = run / f"repair.{attempt}.result.md"
         repair_prompt.write_text(
@@ -324,11 +376,7 @@ def review_and_archive(run: Path, project: Path, chapter: int) -> Path:
             encoding="utf-8",
         )
         execute(repair_prompt, repair_output, run, capture_candidate=True)
-        # A failed or incomplete reader stage must not leave the previous
-        # verdict looking like a fresh review of the revised candidate.
-        review_path.unlink(missing_ok=True)
-        execute(run / "reader.md", run / f"reader.after_repair.{attempt}.result.md", run)
-        review = read_reader_review(review_path, chapter)
+        review = reread(run / f"reader.after_repair.{attempt}.result.md")
     if review["blocking"]:
         issues = "；".join(
             str(item.get("quote") or item.get("reason") or item)[:100]
@@ -337,7 +385,7 @@ def review_and_archive(run: Path, project: Path, chapter: int) -> Path:
         )
         raise V3ValidationError(
             f"第 {chapter:04d} 章自动返修 {MAX_READER_REPAIRS} 次后仍有 "
-            f"{len(review['blocking'])} 项阻塞：{issues}。运行包：{run}"
+            f"{len(review['blocking'])} 项阻塞：{issues}。请调整场景或手动修稿后复读。运行包：{run}"
         )
     manifest_path = run / "manifest.json"
     if manifest_path.is_file():
@@ -346,6 +394,8 @@ def review_and_archive(run: Path, project: Path, chapter: int) -> Path:
             raise V3ValidationError("旧运行包没有完整统一流程，请重新准备章节")
         stamp_candidate(run)
         execute(run / "continuity.md", run / "continuity.result.md", run)
+    if binding.read_text() != digest():
+        raise V3ValidationError("审读后候选稿发生变化，请重新审读")
     return archive_chapter(run, project, chapter)
 
 
@@ -386,7 +436,7 @@ def main() -> int:
         if args.command == "prepare":
             chapter = (chapter or 1) + 1
             continue
-        for stage in WORKFLOW[:-1]:
+        for stage in WORKFLOW[:WORKFLOW.index("reader")]:
             if stage == "director":
                 ensure_director_plan(run, project, int(run.name[:4]))
                 engine.write_prose_brief(run)
