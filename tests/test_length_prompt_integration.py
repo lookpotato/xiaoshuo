@@ -46,6 +46,6 @@ class LengthPromptIntegrationTest(TestCase):
             )
 
         self.assertIn("作者档案要求约两千字", prompt)
-        self.assertIn("第 7 章已关闭字数限制", prompt)
+        self.assertIn("第 7 章已关闭篇幅目标", prompt)
         self.assertIn("忽略本书 novel_config.md", prompt)
         self.assertIn("不豁免读者验收", prompt)

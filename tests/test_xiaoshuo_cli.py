@@ -81,12 +81,9 @@ class SequentialRunTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "daily_chapter_target"):
             xiaoshuo.target_count({**BOOKS[0], "daily_chapter_target": 0}, None)
 
-    @patch.object(xiaoshuo.subprocess, "run")
+    @patch.object(xiaoshuo, "run_book")
     def test_continues_after_one_book_fails(self, run) -> None:
-        run.side_effect = [
-            type("Result", (), {"returncode": 3})(),
-            type("Result", (), {"returncode": 0})(),
-        ]
+        run.side_effect = [(3, None), (0, None)]
         result = xiaoshuo.run_commands(
             [(BOOKS[0], ["first"]), (BOOKS[1], ["second"])]
         )

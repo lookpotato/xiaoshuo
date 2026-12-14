@@ -71,8 +71,14 @@ class WebAppDataTests(unittest.TestCase):
 
     def test_batch_rewrite_launches_local_v3_tail(self) -> None:
         fake = {"id": "run-id", "status": "running"}
-        with patch.object(web_app, "launch_command", return_value=fake) as launch, \
+        with TemporaryDirectory() as temp, patch.object(web_app, "project_for", return_value=Path(temp)), \
+             patch.object(web_app, "launch_command", return_value=fake) as launch, \
              patch.object(web_app, "list_runs", return_value=[]):
+            project = Path(temp)
+            (project / "chapter_state.json").write_text('{"last_completed_chapter": 4}')
+            (project / "chapters").mkdir()
+            for chapter in (3, 4):
+                (project / "chapters" / f"{chapter:04d}-test.md").write_text("test")
             result = web_app.launch_batch_rewrite({"book_id": "night-floor", "from_chapter": 3})
         self.assertEqual(result, fake)
         command = launch.call_args.args[0]

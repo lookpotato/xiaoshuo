@@ -107,7 +107,7 @@ class AutomaticRepairTests(unittest.TestCase):
 
             def fake_codex(*_args, **_kwargs):
                 (project / "chapters" / "0007-test.md").write_text(
-                    "# 第 7 章 test", encoding="utf-8"
+                    "# 第 7 章 test\n\n" + "测试正文。" * 600, encoding="utf-8"
                 )
                 worker.manager.write_json(
                     state_path,
