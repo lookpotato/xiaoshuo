@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import StoryDiagnostics from "./StoryDiagnostics";
 import { api } from "../api";
 
 function ChangeSummary({ summary, title = "保存后的对比总结", note = "这里只对比总览文本。剧情规划与后续接力是否已同步，请看下面的运行进度和完成结果。" }) {
@@ -43,7 +44,7 @@ export default function OverviewHandoffWorkspace({ book, apiVersion, onNotice, o
         setData((current) => current ? { ...current, questions: result.questions, status: result.status,
           progress: result.progress, change_summary: result.change_summary, result_summary: result.result_summary,
           plan_change_summary: result.plan_change_summary, understanding: result.understanding, learning: result.learning, last_report: result.last_report,
-          proposal: result.proposal,
+          diagnostics: result.diagnostics, proposal: result.proposal,
           plan_stale: result.plan_stale } : current);
       } catch (failure) { setError(failure.message); }
     }, 3000);
@@ -157,6 +158,7 @@ export default function OverviewHandoffWorkspace({ book, apiVersion, onNotice, o
       <p>先生成写前材料，扩写会暂停在这里。短卡片只呈现本章目标、人物选择、读者回报和结尾；你可以直接修改，或向作者 AI 提问后再扩写正文。</p>
       {apiVersion < 15 && <p className="feedback" role="alert">请重启 Python 工作台服务，加载长期经验总结功能。已保存的总览会保留。</p>}
     </article>
+    <StoryDiagnostics data={data?.diagnostics} />
     {(busy || run || data?.status === "pending" || data?.progress || data?.change_summary || data?.result_summary || data?.last_report) && <article className="panel human-guide" aria-label="总览接力进度与对比">
       <div role="status" aria-live="polite"><strong>{busy ? "正在保存或提交任务，请稍候……" : run || data?.status === "expanding" ? (data?.progress?.stage || (run?.action === "ask" ? "作者正在回答……" : run?.action === "prepare" ? "正在生成总览……" : "正在启动扩写与剧情同步……")) : data?.status === "pending" ? (data?.progress?.stage?.includes("失败") ? data.progress.stage : pendingStatus) : data?.status === "archived" ? `第 ${chapter} 章已归档` : `第 ${chapter} 章尚未生成写前总览`}</strong>
       {data?.status === "pending" && !run && <p>当前停在写前总览确认阶段。审阅总览后，点击下方“保存总览并扩写”才会开始生成第 {chapter} 章正文。</p>}

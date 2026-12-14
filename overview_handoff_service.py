@@ -13,6 +13,7 @@ from pathlib import Path
 
 from novel_engine_v3 import AuthorEngine, V3ValidationError
 from novel_engine_v3.continuity import validate_characters, validate_timeline_head, validate_viewpoint_contract
+from novel_engine_v3.diagnostics import report
 from novel_v3 import ensure_director_plan, execute, review_and_archive, validate_scene_seed
 from novel_stage_pipeline import planning_context_sha256, validate_plan
 
@@ -76,12 +77,13 @@ def _paths(root: Path, book_id: str, chapter: int) -> tuple[Path, Path, dict]:
 
 
 def workspace(root: Path, book_id: str, chapter: int) -> dict:
-    AuthorEngine(root).book(book_id)
+    project, _ = AuthorEngine(root).book(book_id)
     previous = _run(root, book_id, chapter - 1) if chapter > 1 else None
     last_report = json.loads(_read(previous / "overview_handoff.json")) if previous else {}
     run = _run(root, book_id, chapter)
+    diagnostics = report(project, chapter, run, previous)
     if run is None:
-        return {"book_id": book_id, "chapter": chapter, "status": "none", "last_report": last_report.get("result_summary")}
+        return {"book_id": book_id, "chapter": chapter, "diagnostics": diagnostics, "status": "none", "last_report": last_report.get("result_summary")}
     project, run, meta = _paths(root, book_id, chapter)
     overview = _read(run / "overview.md")
     plan_path = project / "chapter_plans" / f"{chapter:04d}.json"
@@ -97,6 +99,7 @@ def workspace(root: Path, book_id: str, chapter: int) -> dict:
             comparison["baseline"] = "与初始规划生成的总览对比"
     return {
         "book_id": book_id, "chapter": chapter, "status": meta["status"],
+        "diagnostics": diagnostics,
         "overview": overview, "revision": _hash(overview),
         "plan_stale": plan_revision != meta["plan_revision"],
         "questions": meta.get("questions", []),
