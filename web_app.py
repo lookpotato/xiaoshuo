@@ -908,6 +908,27 @@ class AppHandler(BaseHTTPRequestHandler):
                 character = query.get("character", [""])[0]
                 self.send_json(character_story_service.get_character_stories(book_id, character))
                 return
+            if parsed.path in ("/api/review-studio", "/api/lesson-review", "/api/review-source"):
+                from novel_engine_v3 import lesson_review, rhythm
+                from novel_engine_v3.agency import opportunities
+                from novel_engine_v3.story_memory import read_object
+                from novel_engine_v3.threads import timeline
+                query = parse_qs(parsed.query)
+                book_id = query.get("book_id", [""])[0]
+                project = project_for(registered_book(book_id))
+                if parsed.path == "/api/lesson-review":
+                    self.send_json(lesson_review.summary(ROOT, project, book_id))
+                elif parsed.path == "/api/review-source":
+                    self.send_json(lesson_review.chapter_source(project, int(query.get("chapter", ["0"])[0])))
+                else:
+                    last = int(read_object(project / "chapter_state.json").get("last_completed_chapter", 0))
+                    through = int(query.get("through", [last])[0])
+                    if not 0 <= through <= last:
+                        raise ValueError("只能查看已归档的章节")
+                    arcs = timeline(project, through + 1)
+                    self.send_json({**rhythm.report(project, through), "last": last,
+                                    "board": opportunities(arcs, through + 1), "warnings": arcs["warnings"]})
+                return
             if parsed.path == "/api/blind-reading":
                 from novel_engine_v3.blind_read import prepare
                 query = parse_qs(parsed.query)
@@ -1025,6 +1046,11 @@ class AppHandler(BaseHTTPRequestHandler):
                 return
             length = declared_length
             payload = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+            if parsed.path == "/api/lesson-review/decide":
+                from novel_engine_v3.lesson_review import decide
+                book_id = str(payload.get("book_id", ""))
+                self.send_json(decide(ROOT, project_for(registered_book(book_id)), book_id, payload))
+                return
             if parsed.path == "/api/blind-reading/vote":
                 from novel_engine_v3.blind_read import vote
                 book_id = str(payload.get("book_id", ""))
