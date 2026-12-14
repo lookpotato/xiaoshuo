@@ -13,6 +13,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+from novel_engine_v3.story_memory import planning_notes
 from novel_stage_pipeline import director_prompt, plan_path, load_config
 
 
@@ -105,6 +106,9 @@ class AuthorEngine:
         (run / "manifest.json").write_text(
             json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
+        memory = planning_notes(project, chapter)
+        if memory:
+            (run / "story_memory.md").write_text(memory, encoding="utf-8")
         prompts = self._prompts(project, book, manifest, sources, recent, run)
         for name, text in prompts.items():
             (run / f"{name}.md").write_text(text, encoding="utf-8")
@@ -132,12 +136,20 @@ class AuthorEngine:
 故事日从首次增层当天为第 1 天；当日 23:47 前最高楼层为 6+故事日-1，之后再加一层。
 不能用章节号代替故事日；有时间跳跃也要计算其间每个 23:47。
 """
+        memory = run / "story_memory.md"
+        recall = f"先读 `{memory}`，按原句复核人物所知与上章未决事项。" if memory.exists() else ""
+        director += f"""
+{recall}
+先比较两种可能的推进方式，选一条能改变人物下一步行动的线写进合同。若删掉一场戏后读者的判断与人物的选择都不变，合并或省掉它。旧疑问得到什么回应，新疑问由哪一个可见后果引出？不增加合同字段。
+"""
         characters = f"""# 人物独立故事线
 
 先读 `{plan}`、作品资料和最近正文：
 {source_list}
 {recent_list}
 
+{recall}
+遇到关键决定，交代这个人凭什么知道、哪一步只有别人能办、等不到答复时他自己能先做什么。让信息传递有具体来源，允许人物误判；互相矛盾的证词分别保留，不能替人物读大纲。
 再读 `shared/parallel_character_pipeline.md`。检索本书 `character_threads/` 中每位出场人物最近一次私线，区分人物知道的事实与读者知道的事实。
 为本章全部有戏份人物创建 `{thread_dir}`，写 `00-cast.md`、每人独立的 `序号-人物名.md` 和 `interaction_map.md`。名单使用 `## 角色名单`，每人一行 `- 人物名：本章身份与目标`。
 每条私线写明故事日与时刻、地点、个人目标、已知与未知、独立行动、代价及下一步；交织表按时间排序。
@@ -169,6 +181,7 @@ class AuthorEngine:
 
 - 这一章每个人在主线之外本来要做什么；
 - 他们带着什么旧经验、关系债和现实压力进入现场；
+- 如果主角迟到十分钟，谁会先行动，谁会因此改主意？只把实际选中的行动留在场景里；
 - 场景里谁想把事情办成，谁想把事情拖住，谁在保护什么；
 - 哪些话大家心里明白但不会当面说；
 - 场景会怎样在办事、帮忙、推诿、误会或冲突中自然变形；
@@ -182,6 +195,7 @@ class AuthorEngine:
 读取 `{run / 'author_room.md'}`、`{run / 'prose_brief.md'}`、本章人物私线和最近一章正文（{latest_chapter}）。写入 `{run / 'scene_seed.md'}`。
 只写约 400—800 汉字的小说正文片段，不写提纲、分析、人物卡、解释或审稿意见。让人物在现场做事、互相说话；可以粗糙，但要有可继续扩写的动作、语气和关系。不要试图在这几百字里塞进全章所有事件。
 一句对白若同时交代眼前动作、将来安排和对别人的要求，先只保留此刻最需要对方回应的一件事；其余让动作或后续场景承担。不要为了给扩写阶段留事实而让人物报清单。
+写交接时分清新到场的听者与一直在场的读者。听者确实需要知道的事可以说，但已演过的争论不必重演。让对方的一个具体误会或选择改变下一步，不要用逐项问答复述整场。
 这份粗稿只为下一次独立调用提供真实的叙述起点；章节合同由后续事实核对把关。
 """
         draft = f"""# 从场景粗稿扩成完整章节
@@ -224,6 +238,7 @@ class AuthorEngine:
 特别留意两种出戏对白：没有眼前目的、只为表现熟络而硬造的俏皮话或机锋；把读者已看见的动作与结果重新说成操作说明、流程交接或完整的信息清单。对每处可疑台词，结合说话对象和下一步反应判断：删掉它是否几乎不影响现场？人物会不会真在这个时候对这个人说这句话？也检查同一信息是否在章内反复口播。不要仅因整章其他部分可信，就放过具体的假对白。
 即使一句话里的每个事实都正确，也要检查它是否把眼前动作、未来去向、对人的要求连续说全，像人物状态表。若听者此刻只需回应其中一件事，余下部分可由动作或后来冲突呈现，应列入 blocking 并指出多余交代。
 
+另用 reader_response 对象记录 expectation（读到开头想知道什么）、payoff（哪一处改变了判断，附原句）、next（还想追什么或为什么不想追）。没有依据就留空，追读偏好本身不阻塞归档。
 把明显破坏人物或现场可信度的具体句子列入 blocking，触发返修；轻微卡顿列入 nonblocking。每项引用原句并说明它为什么不像此人此刻会说的话。不要因为个人偏好要求方言、网络梗或更短句，也不要把必要的安全提醒和现实办事信息一概判错。结果写入 `{run / 'reader_review.json'}`。
 """
         continuity = f"""# 成稿后连续性审查与人物状态回写

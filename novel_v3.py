@@ -130,6 +130,7 @@ def save_chapter_review(run: Path, project: Path, chapter: int, final_path: Path
         "reader": {
             "verdict": reader.get("verdict", ""),
             "summary": reader.get("summary", ""),
+            "reader_response": reader.get("reader_response", {}),
             "nonblocking": reader.get("nonblocking", []),
         },
         "continuity": {
