@@ -34,6 +34,44 @@ class OverviewHandoffTests(unittest.TestCase):
             (self.project / "chapter_plans" / "0003.json").read_text(encoding="utf-8")), "questions": [],
             "understanding": {"status": "ready", "revision": service._hash(overview), "text": "测试：已理解"}})
 
+    def test_preview_is_bound_to_review_and_confirmed_only_once(self):
+        args = self.root, "book", 3
+        rev = service.workspace(*args)["revision"]
+        candidate = self.run / "candidate.md"
+        candidate.write_text("# 第3章 门后\n有人敲门。", encoding="utf8")
+        with patch.object(service, "sync_overview_context"), patch.object(service, "execute"), \
+                patch.object(service, "review_and_archive") as review, \
+                patch.object(service, "archive_chapter") as archive, patch.object(service, "learn_from_overview", return_value={}):
+            service.expand(*args, rev, preview=True)
+            review.assert_called_once_with(self.run, self.project, 3, preview=True)
+            archive.assert_not_called()
+            preview = service.workspace(*args)["preview"]
+            self.assertIn("有人敲门", preview["content"])
+            digest = preview["digest"]
+            with self.assertRaisesRegex(ValueError, "已变化"):
+                service.confirm(*args, rev, "old")
+            altered = self.run / "reader_review.json"
+            altered.write_text("{}")
+            self.assertIsNone(service.workspace(*args)["preview"])
+            with self.assertRaisesRegex(ValueError, "已变化"):
+                service.confirm(*args, rev, digest)
+            altered.unlink()
+            service.confirm(*args, rev, digest)
+            with self.assertRaises(ValueError):
+                service.confirm(*args, rev, digest)
+            archive.assert_called_once_with(self.run, self.project, 3)
+
+    def test_overview_change_retires_preview(self):
+        args = self.root, "book", 3
+        initial = service.workspace(*args)
+        (self.run / "candidate.md").write_text("draft")
+        with patch.object(service, "sync_overview_context"), patch.object(service, "execute"), \
+                patch.object(service, "review_and_archive"):
+            service.expand(*args, initial["revision"], preview=True)
+        self.assertIsNotNone(service.workspace(*args)["preview"])
+        service.save(*args, initial["overview"] + "再等一会儿。", initial["revision"])
+        self.assertIsNone(service.workspace(*args)["preview"])
+
     def test_save_and_expand_use_author_revision(self):
         initial = service.workspace(self.root, "book", 3)
         revised = initial["overview"] + "\n最后由她亲自开门。"

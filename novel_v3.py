@@ -391,7 +391,7 @@ def read_reader_review(review_path: Path, chapter: int) -> dict:
     return review
 
 
-def review_and_archive(run: Path, project: Path, chapter: int) -> Path:
+def review_and_archive(run: Path, project: Path, chapter: int, *, preview=False) -> Path:
     review_path = run / "reader_review.json"
     candidate = run / "candidate.md"
     binding = run / "reader_candidate.sha256"
@@ -497,6 +497,8 @@ def review_and_archive(run: Path, project: Path, chapter: int) -> Path:
             raise V3ValidationError("本次连续性审查没有生成新报告，不能归档")
     if binding.read_text() != digest():
         raise V3ValidationError("审读后候选稿发生变化，请重新审读")
+    if preview:
+        return candidate
     return archive_chapter(run, project, chapter)
 
 

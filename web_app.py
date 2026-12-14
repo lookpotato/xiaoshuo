@@ -41,7 +41,7 @@ RUN_LOCK = threading.Lock()
 RUN_PROCESSES: dict[str, subprocess.Popen[str]] = {}
 MAX_LOG_BYTES = 256 * 1024
 MAX_LOG_LINE_LENGTH = 1600
-API_VERSION = 17
+API_VERSION = 18
 OPERATIONAL_LOG_PREFIXES = (
     "[",
     "本批进度",
@@ -113,9 +113,11 @@ def chapter_rows(project: Path, limit: int = 80) -> list[dict]:
         if not match:
             continue
         number = int(match.group(1))
+        source = ""
         title = match.group(2)
         try:
-            first = path.read_text(encoding="utf-8").splitlines()[0].strip()
+            source = path.read_text(encoding="utf-8")
+            first = source.splitlines()[0].strip()
             title_match = re.match(r"^#\s*第\s*\d+\s*章\s*(.*)$", first)
             if title_match and title_match.group(1).strip():
                 title = title_match.group(1).strip()
@@ -126,6 +128,7 @@ def chapter_rows(project: Path, limit: int = 80) -> list[dict]:
                 "number": number,
                 "title": title,
                 "filename": path.name,
+                "hanzi": len(re.findall(r"[一-鿿]", source.partition("\n")[2].partition("\n---")[0])),
                 "updated_at": datetime.fromtimestamp(path.stat().st_mtime).isoformat(),
             }
         )
@@ -176,7 +179,7 @@ def book_summary(book: dict, include_chapters: bool = True) -> dict:
     except author_registry.AuthorConfigError as exc:
         author = None
         errors.append(str(exc))
-    chapters = chapter_rows(project, 60) if include_chapters else []
+    chapters = chapter_rows(project, 300) if include_chapters else []
     publish_text = ""
     try:
         publish_text = (project / "publish_config.md").read_text(encoding="utf-8")
@@ -663,17 +666,29 @@ def launch_overview_handoff(payload: dict, action: str) -> dict:
                "--book", book_id, "--chapter", str(chapter)]
     if action == "prepare":
         overview_handoff_service.validate_prepare(ROOT, book_id, chapter)
+        request = str(payload.get("request") or "").strip()
+        if len(request) > 2000:
+            raise ValueError("本章要求限 2000 字")
+        if request:
+            command.append("--question=" + request)
         label = f"《{book.get('title', book_id)}》第 {chapter} 章生成写前总览"
     else:
         overview_handoff_service.validate_pending(ROOT, book_id, chapter, action,
                                                    payload.get("revision"), payload.get("question"),
                                                    payload.get("question_index"))
         command.extend(["--revision", str(payload.get("revision", ""))])
-        if action == "ask":
+        if action in ("adjust", "confirm"):
+            digest = str(payload.get("digest", ""))
+            _, run, meta = overview_handoff_service._paths(ROOT, book_id, chapter)
+            overview_handoff_service.check_preview(run, meta, payload.get("revision"), digest)
+            command.extend(["--digest", digest])
+        if action == "adjust" and not 1 <= len(str(payload.get("question") or "").strip()) <= 2000:
+            raise ValueError("修改意见限 1 至 2000 字")
+        if action in ("ask", "adjust"):
             command.extend(["--question", str(payload.get("question", ""))])
         if action == "revise":
             command.extend(["--question-index", str(payload.get("question_index"))])
-        label = f"《{book.get('title', book_id)}》第 {chapter} 章" + ({"ask": "作者答疑", "revise": "生成总览修改稿", "summarize": "总结修改理解"}.get(action, "按总览扩写"))
+        label = f"《{book.get('title', book_id)}》第 {chapter} 章" + ({"preview": "生成正文供审阅", "confirm": "确认归档", "adjust": "按意见修改正文", "ask": "作者答疑", "revise": "生成总览修改稿", "summarize": "总结修改理解"}.get(action, "按总览扩写"))
     return launch_command(command, f"overview_{action}", label)
 
 
@@ -1210,7 +1225,7 @@ class AppHandler(BaseHTTPRequestHandler):
                                                        payload.get("content"), str(payload.get("revision", "")))
                 self.send_json({"ok": True, **result})
                 return
-            for action in ("prepare", "ask", "revise", "summarize", "expand"):
+            for action in ("prepare", "ask", "revise", "summarize", "expand", "preview", "adjust", "confirm"):
                 if parsed.path == f"/api/overview-handoff/{action}":
                     self.send_json({"ok": True, "run": launch_overview_handoff(payload, action)}, HTTPStatus.ACCEPTED)
                     return
