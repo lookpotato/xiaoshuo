@@ -90,6 +90,24 @@ class SettingsServiceTest(TestCase):
         self.enterContext(mock.patch.object(generation_version, "PATH", self.root / "generation_version.json"))
         self.enterContext(mock.patch.object(settings_service, "settings_lock", return_value=None))
 
+    def test_outline_editor_changes_one_document_and_checks_revision(self):
+        original = self.config_path.read_bytes()
+        docs = settings_service.story_documents("book-one")
+        self.assertEqual(docs[0]["id"], "outline.md")
+        data = dict(docs[0], book_id="book-one", content="第 29 章 证人")
+        saved = settings_service.save_story_document(data)
+        self.assertEqual(saved["content"], data["content"])
+        self.assertEqual(original, self.config_path.read_bytes())
+        with self.assertRaises(settings_service.SettingsConflict):
+            settings_service.save_story_document(data)
+        with self.assertRaises(ValueError):
+            settings_service.save_story_document(dict(data, id="../publish_config.md"))
+        with self.assertRaises(ValueError):
+            settings_service.save_story_document(dict(data, revision=saved["revision"], content=" "))
+        with mock.patch.object(settings_service, "settings_lock", return_value={"running": True}):
+            with self.assertRaises(settings_service.SettingsConflict):
+                settings_service.save_story_document(dict(data, revision=saved["revision"]))
+
     def test_book_settings_expose_only_whitelisted_modules(self):
         result = settings_service.get_book_settings("book-one")
         ids = {item["id"] for item in result["documents"]}

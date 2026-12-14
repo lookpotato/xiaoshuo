@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import threading
 import uuid
 from pathlib import Path
 
@@ -38,6 +39,41 @@ BOOK_DOCUMENTS = {
     "characters.md": ("人物设定", "人物身份、关系、欲望与底线"),
     "world.md": ("世界观", "世界规则、地点和力量边界"),
 }
+STORY_DOCUMENTS = {
+    "outline.md": ("章节大纲", "分卷安排、拟写章节和后续走向"),
+    **{name: BOOK_DOCUMENTS[name] for name in (
+        "story_bible.md", "characters.md", "world.md", "style_guide.md", "novel_config.md")},
+}
+_STORY_LOCK = threading.Lock()
+
+
+def _story_file(book, name):
+    project = _project_path(book)
+    if name not in STORY_DOCUMENTS or (project / name).resolve().parent != project or (project / name).is_symlink():
+        raise ValueError("该文件不属于可编辑的小说资料")
+    return project / name
+
+
+def story_documents(book_id):
+    book = manager.find_book(_read_config(), book_id)
+    with _STORY_LOCK:
+        return [_document(_story_file(book, name), name, *fields) for name, fields in STORY_DOCUMENTS.items()]
+
+
+def save_story_document(payload):
+    with _STORY_LOCK:
+        if settings_lock():
+            raise SettingsConflict("有任务正在运行，结束后再保存资料")
+        book = manager.find_book(_read_config(), str(payload.get("book_id", "")))
+        name = str(payload.get("id", ""))
+        path = _story_file(book, name)
+        writes = _validate_document_updates([payload], lambda _: path)
+        if not writes[path].strip():
+            raise ValueError("不能保存空白资料")
+        _atomic_write_many(writes)
+        return _document(path, name, *STORY_DOCUMENTS[name])
+
+
 SYSTEM_BASE_DOCUMENTS = {
     "shared/creative_modules.json": ("创作能力模块库", "可复用模块的职责、输入、规划、验收与边界"),
     "shared/creative_modules_workflow.md": ("创作模块运行协议", "装配、协调、逐章状态与证据验收"),

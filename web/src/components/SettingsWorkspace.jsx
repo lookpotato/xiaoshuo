@@ -159,15 +159,21 @@ export default function SettingsWorkspace({ scope, books, bookId, onBookChange, 
 
   const draftMatchesScope = draft?.scope === scope && (scope === "system" || draft.book_id === bookId);
   if (!draftMatchesScope) return <article className="panel settings-loading">{error || "正在读取模块化配置……"}</article>;
-  return <section className="settings-page">
+  return <section className="settings-page" data-unsaved={dirty?"true":undefined}>
     <article className="panel settings-hero">
       <div><p className="eyebrow">{scope === "system" ? "SYSTEM SETTINGS" : "BOOK SETTINGS"}</p><h2>{scope === "system" ? "番茄系统设置" : `${draft.registry.title} · 小说设置`}</h2><p>{scope === "system" ? "控制所有小说共享的底层能力。每项规则按模块装配，不绑定某一本书。" : "控制这本书独有的文风、人物组织方式、世界观和系统提示词，不影响其他小说。"}</p></div>
-      <div className="settings-actions"><button className="button ghost" onClick={load} disabled={busy}>重新读取</button><button className="button save-settings" onClick={save} disabled={busy || !dirty || draft.locked}>{busy ? "处理中" : "保存设置"}</button>{scope === "book" && <button className="button ghost" style={{ color: "#b43e38" }} onClick={deleteBook} disabled={busy || draft.locked}>删除小说</button>}</div>
+      <div className="settings-actions"><button className="button ghost" onClick={()=>{if(!dirty || window.confirm("重新读取会放弃未保存的修改。继续吗？"))load()}} disabled={busy}>重新读取</button><button className="button save-settings" onClick={save} disabled={busy || !dirty || draft.locked}>{busy ? "处理中" : "保存设置"}</button></div>
     </article>
     {draft.locked && <div className="settings-lock"><strong>设置已锁定</strong><span>{draft.locked.message} · {draft.locked.book_id || "当前任务"}</span></div>}
     {scope === "book" && draft.author_binding_error && <div className="settings-error"><strong>作者未绑定</strong><span>{draft.author_binding_error}。请选择作者并保存后才能启动生成。</span></div>}
     {error && <div className="settings-error">{error}</div>}
-    {scope === "book" && <div className="book-settings-switch"><label>当前小说<select value={bookId} onChange={(event) => onBookChange(event.target.value)}>{books.map((book) => <option key={book.id} value={book.id}>{book.title}</option>)}</select></label><code>{draft.registry.id} · {draft.registry.path}</code></div>}
+
+    <article className="panel settings-section">
+      <div className="panel-head"><div><p className="eyebrow">BASICS</p><h2>{scope === "system" ? "运行底座" : "作品运行参数"}</h2></div></div>
+      {scope === "system" ? <SystemGeneral value={draft.general} books={books} onChange={(general) => setDraft({ ...draft, general })} /> : <BookGeneral value={draft.registry} savedValue={settings.registry} authors={draft.authors} modelOptions={draft.model_options} reasoningEfforts={draft.reasoning_efforts} onChange={(registry) => setDraft({ ...draft, registry })} />}
+    </article>
+    {scope === "book" && <details className="fold"><summary>人物支线与进展</summary><CharacterStorylines bookId={bookId} onNotice={onNotice} /></details>}
+    <details className="fold"><summary>{scope==="system"?"高级设置 · 生成版本、作者和底层模块":"高级创作模块与规则"}</summary>
     {scope === "system" && <article className="panel settings-section">
       <div className="panel-head"><div><p className="eyebrow">GENERATION VERSION</p><h2>生成版本</h2><p className="section-description">当前使用 {draft.generation_version.toUpperCase()}。保存后，下一次章节任务按所选版本运行。</p></div></div>
       <div className="module-grid">{draft.generation_versions.map((version) => <label className="module-card" key={version.id}>
@@ -175,12 +181,8 @@ export default function SettingsWorkspace({ scope, books, bookId, onBookChange, 
         <div><strong>{version.name}</strong><p>{version.description}</p></div>
       </label>)}</div>
     </article>}
-    <article className="panel settings-section">
-      <div className="panel-head"><div><p className="eyebrow">BASICS</p><h2>{scope === "system" ? "运行底座" : "作品运行参数"}</h2></div></div>
-      {scope === "system" ? <SystemGeneral value={draft.general} books={books} onChange={(general) => setDraft({ ...draft, general })} /> : <BookGeneral value={draft.registry} savedValue={settings.registry} authors={draft.authors} modelOptions={draft.model_options} reasoningEfforts={draft.reasoning_efforts} onChange={(registry) => setDraft({ ...draft, registry })} />}
-    </article>
     {scope === "book" && <CreativeModules draft={draft} onChange={updateDocument} />}
-    {scope === "book" && <CharacterStorylines bookId={bookId} onNotice={onNotice} />}
+
     {scope === "system" && <article className="panel settings-section">
       <div className="panel-head"><div><p className="eyebrow">AUTHOR REGISTRY</p><h2>作者模块</h2><p className="section-description">作者不是通用文风标签，而是作品取舍的负责人。每本小说必须绑定这里的一名作者。</p></div><span className="count-label">{draft.authors.length} 名作者</span></div>
       <div className="module-grid">{draft.authors.map((author) => <div className="module-card" key={author.id}><span className="module-dot enabled" /><div><strong>{author.name}</strong><small>{author.id} · {author.calibration_status} · {author.unknown_count} 项待校准</small>{author.introduction && <p>{author.introduction}</p>}{author.specialties?.length > 0 && <small>擅长：{author.specialties.join(" · ")}</small>}</div></div>)}</div>
@@ -194,5 +196,7 @@ export default function SettingsWorkspace({ scope, books, bookId, onBookChange, 
       <div className="panel-head"><div><p className="eyebrow">PROMPT MODULES</p><h2>{scope === "system" ? "共享底层提示模块" : "单书创作模块"}</h2></div><span className="count-label">{draft.documents.filter((item) => item.exists).length}/{draft.documents.length}</span></div>
       <DocumentEditor documents={draft.documents} activeId={activeDocument} onSelect={setActiveDocument} onChange={updateDocument} />
     </article>
+    </details>
+    {scope==="book" && <details className="fold"><summary>管理作品</summary>{scope === "book" && <button className="button ghost" style={{ color: "#b43e38" }} onClick={deleteBook} disabled={busy || draft.locked}>删除小说</button>}</details>}
   </section>;
 }

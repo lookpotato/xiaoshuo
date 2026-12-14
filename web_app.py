@@ -911,6 +911,10 @@ class AppHandler(BaseHTTPRequestHandler):
                 tail_lines = int(query.get("tail", ["240"])[0])
                 self.send_json(run_log(run_id, tail_lines))
                 return
+            if parsed.path == "/api/story-documents":
+                book_id = parse_qs(parsed.query).get("book_id", [""])[0]
+                self.send_json({"documents": settings_service.story_documents(book_id)})
+                return
             if parsed.path == "/api/settings":
                 query = parse_qs(parsed.query)
                 scope = query.get("scope", [""])[0]
@@ -1034,6 +1038,7 @@ class AppHandler(BaseHTTPRequestHandler):
             declared_length = int(self.headers.get("Content-Length", "0"))
             body_limits = {
                 "/api/settings": 1024 * 1024,
+                "/api/story-documents": 1024 * 1024,
                 "/api/book/delete": 16 * 1024,
                 "/api/character-story": 256 * 1024,
                 "/api/reader-feedback": 64 * 1024,
@@ -1085,6 +1090,11 @@ class AppHandler(BaseHTTPRequestHandler):
                 return
             if parsed.path == "/api/resume":
                 self.send_json({"ok": True, "run": launch_resume(payload)}, HTTPStatus.ACCEPTED)
+                return
+            if parsed.path == "/api/story-documents":
+                if any(run.get("status") == "running" for run in list_runs(100)):
+                    raise ValueError("请等后台任务结束后再保存小说资料")
+                self.send_json({"document": settings_service.save_story_document(payload)})
                 return
             if parsed.path == "/api/settings":
                 self.send_json({"ok": True, "settings": settings_service.save_settings(payload)})

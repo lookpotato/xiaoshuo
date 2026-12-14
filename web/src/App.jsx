@@ -13,6 +13,7 @@ const statusLabel = (status, result) => ({
   success: "已完成", failed: "失败", cancelled: "已停止", blocked: "需处理",
 }[status] || status || "未知");
 
+import StoryDesk from "./components/StoryDesk";
 import Compose from "./components/Compose";
 
 const pages = {
@@ -22,7 +23,7 @@ const pages = {
   "review-studio":["数据与反馈","M4 4v16h16 M8 16v-5 M13 16V6 M18 16V9"],
   "system-settings":["设置","M4 8h5m4 0h7M4 16h9m4 0h3M9 6h4v4H9zM13 14h4v4h-4z"]
 };
-const groups = {"overview-handoff":"workbench", "story-threads":"book-settings", "blind-reading":"chapters", "chapter-analysis":"review-studio", "reader-feedback":"review-studio", "human-draft":"system-settings", tasks:"system-settings"};
+const groups = {"book-options":"book-settings","overview-handoff":"workbench", "story-threads":"book-settings", "blind-reading":"chapters", "chapter-analysis":"review-studio", "reader-feedback":"review-studio", "human-draft":"system-settings", tasks:"system-settings"};
 
 function Sidebar({books, selected, onSelect, view, onView}){
   const current = groups[view] || view;
@@ -234,7 +235,15 @@ export default function App() {
   const [tools,toggleTools] = useState(false);
   const [details,showDetails] = useState(false);
   const [reload,bump] = useState(0);
-  const navigate = (page, number=null) => {
+  const unsaved = () => document.querySelector('[data-unsaved="true"]');
+  useEffect(()=>{
+    const onExit = event => {if(unsaved()){event.preventDefault();event.returnValue="";}};
+    window.addEventListener("beforeunload",onExit);
+    return ()=>window.removeEventListener("beforeunload",onExit);
+  },[]);
+  const navigate = (page, number=null, nextBook=null) => {
+    if(unsaved() && !window.confirm("有修改尚未保存。确定离开并放弃修改吗？")) return;
+    if(nextBook)setSelectedBookId(nextBook);
     setChapter(null); setView(page); setTarget(number); toggleTools(false); showDetails(false);
     window.scrollTo(0,0);
   };
@@ -245,7 +254,7 @@ export default function App() {
   const tabs = {
     chapters:[["chapters","目录"],["blind-reading","双稿盲读"]],
     "review-studio":[["review-studio","创作复盘"],["reader-feedback","读者反馈"],["chapter-analysis","章节分析"]],
-    "book-settings":[["book-settings","作品与大纲"],["story-threads","人物与伏笔"]],
+    "book-settings":[["book-settings","作品与大纲"],["story-threads","人物与伏笔"],["book-options","高级设置"]],
     "system-settings":[["system-settings","系统设置"],["tasks","任务与日志"],["human-draft","手写接力 · 试验"]]
   }[page];
   const onRunStarted = run => {openLog(run.id);loadOverview();};
@@ -258,7 +267,7 @@ export default function App() {
     <ValidationPanel validation={book.validation}/></>;
   const library = {book,onOpen:openChapter,onDelete:deleteChapterTail,navigate};
   return <>
-    <div className="desk"><Sidebar books={data.books} selected={book.id} view={view} onSelect={id=>{setSelectedBookId(id);navigate("workbench")}} onView={navigate}/>
+    <div className="desk"><Sidebar books={data.books} selected={book.id} view={view} onSelect={id=>navigate("workbench",null,id)} onView={navigate}/>
     <main className={"sheet "+(page==="workbench"?"writing":"")} key={book.id}>
       <header className="mast"><div><h1>{page==="workbench"?book.title:pages[page][0]}</h1>
         <p>{page!=="workbench" && book.title+"　"}已完成 {book.last_completed_chapter} 章{total>0 && "　·　"+total.toLocaleString()+" 字"}{page==="chapters" && "　·　"+(book.last_uploaded_chapter?"已上传至第 "+book.last_uploaded_chapter+" 章":"尚无上传记录")}</p></div>
@@ -280,6 +289,7 @@ export default function App() {
       : view==="overview-handoff" ? <><button className="link back" onClick={()=>navigate("workbench")}>← 返回创作与审阅</button><OverviewHandoffWorkspace {...shared}/></>
       : view==="review-studio" ? <ReviewStudio book={book}/>
       : view==="blind-reading" ? <BlindReading key={target} book={book} initialChapter={target}/>
+      : view==="book-settings" ? <StoryDesk book={book} onNotice={setNotice} onSaved={loadOverview}/>
       : view==="story-threads" ? <StoryThreads book={book}/>
       : view==="reader-feedback" ? <ReaderFeedbackWorkspace key={target} {...shared} initialChapter={target}/>
       : (view==="human-draft" || view==="chapter-analysis") ? <HumanDraftWorkspace {...shared} mode={view==="chapter-analysis"?"analysis":"experiment"}/>
