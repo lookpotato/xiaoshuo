@@ -13,6 +13,9 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+from novel_engine_v3.agency import (
+    CHARACTER_GUIDE, CONTINUITY_GUIDE, DIRECTOR_GUIDE, agency_brief, opportunities,
+)
 from novel_engine_v3.threads import brief, timeline, EVENT_CONTRACT
 from novel_engine_v3.story_memory import planning_notes, relevant_lessons
 from novel_stage_pipeline import director_prompt, plan_path, load_config
@@ -110,9 +113,13 @@ class AuthorEngine:
         )
         arcs = timeline(project, chapter)
         (run / "story_arcs.json").write_text(json.dumps(arcs, ensure_ascii=False, indent=2), encoding="utf8")
+        board = opportunities(arcs, chapter)
+        (run / "initiatives.json").write_text(json.dumps(board, ensure_ascii=False, indent=2), encoding="utf8")
         memory = planning_notes(project, chapter)
         if arcs["arcs"] or arcs["warnings"]:
             memory += "\n\n" + brief(arcs, chapter)
+        if board["cards"]:
+            memory += "\n\n" + agency_brief(board)
         if memory:
             (run / "story_memory.md").write_text(memory, encoding="utf-8")
         prompts = self._prompts(project, book, manifest, sources, recent, run)
@@ -270,6 +277,9 @@ class AuthorEngine:
 故事日从首次增层当天为第 1 天；每天 23:47 必增一层。先读取 `{project / 'timeline_state.json'}` 的上一章终点，crossed_2347 是从上一章终点到本章终点经过的次数；events 应逐次写出正文中明确交代的新楼层。引用必须来自候选正文；不确定故事日或跨夜次数就写入 blocking，不能猜。
 """
         continuity += f"\n完整索引路径 `{run / 'story_arcs.json'}`。\n" + EVENT_CONTRACT
+        director += DIRECTOR_GUIDE
+        characters += CHARACTER_GUIDE
+        continuity += CONTINUITY_GUIDE
         return {"director": director, "characters": characters, "author_room": room, "scene_seed": seed,
                 "draft": draft, "deep_edit": edit, "reader": reader, "continuity": continuity}
 

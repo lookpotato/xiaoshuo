@@ -5,6 +5,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from novel_reader_gate import chapter_narrative_text
+from .agency import opportunities
 from .story_memory import read_object
 
 STATES = {"埋下", "推进", "兑现", "重开"}
@@ -157,5 +158,5 @@ def library(project, through=None, query=""):
                 matches.append({"chapter": int(name), "title": path.stem.partition("-")[2],
                                 "count": body.count(query),
                                 "excerpt": body[max(0, where - 48):where + len(query) + 90]})
-    return {**result, "through": through, "last": last, "linked": len(linked), "people": people,
+    return {**result, "initiatives": opportunities(result, through + 1), "through": through, "last": last, "linked": len(linked), "people": people,
             "matches": matches, "matched_chapters": total}
