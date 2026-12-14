@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from novel_engine_v3.threads import check_events, current, timeline, brief
+from novel_engine_v3.threads import check_events, current, timeline, brief, library
 from novel_reader_gate import narrative_sha256
 from novel_v3 import V3ValidationError, archive_chapter
 
@@ -65,3 +65,15 @@ class ThreadTests(unittest.TestCase):
                 archive_chapter(run, self.p, 22)
         self.assertFalse(list((self.p / "chapters").glob("0022-*")))
         self.assertFalse((self.p / "chapter_state.json").exists())
+
+    def test_library_cutoff_and_search(self):
+        (self.p / "chapter_state.json").write_text('{"last_completed_chapter":21}')
+        data = library(self.p, 9, "拍摄")
+        self.assertEqual(data["linked"], 2)
+        self.assertEqual(data["people"], ["阿兰"])
+        self.assertEqual([m["chapter"] for m in data["matches"]], [9, 1])
+        self.assertEqual(data["arcs"][0][-1]["status"], "推进")
+        with self.assertRaises(ValueError):
+            library(self.p, 22)
+        with self.assertRaises(ValueError):
+            library(self.p, 1, "x" * 65)

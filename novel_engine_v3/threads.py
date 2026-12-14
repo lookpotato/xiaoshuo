@@ -104,3 +104,38 @@ continuity_review.json 另加 story_events 数组，按最终正文提炼本章�
 kind 限伏笔、承诺、关系、认知。先看完整索引 story_arcs.json，沿用原短名与类型。首次记录用埋下，此后可推进或兑现。已兑现的线只有新证据推翻原结论才能重开。每线每章至多一项，合并同章变化。优先保留影响后续选择的两三条，全章最多十二条。
 短名至多40字，变化至多180字，原句6至240字。参与者最多八人，只写姓名。认知须注明谁亲见、谁听说、谁还不确定。关系记录双方具体行动。保留证词的不确定性，不能把猜测写成已证实的结论。不要录入大纲预告。
 """
+
+
+def library(project, through=None, query=""):
+    """Return a spoiler-bounded index and literal matches in archived chapters."""
+    state = read_object(project / "chapter_state.json")
+    last = int(state.get("last_completed_chapter", 0))
+    if through is None:
+        through = last
+    if not 0 <= through <= last:
+        raise ValueError("请选择已归档章节")
+    query = query.strip()
+    if len(query) > 64:
+        raise ValueError("检索内容最长64字")
+    result = timeline(project, through + 1)
+    linked = {event["chapter"] for arc in result["arcs"] for event in arc}
+    people = sorted({person for arc in result["arcs"] for event in arc for person in event["people"]})
+    matches = []
+    total = 0
+    if query:
+        for path in sorted((project / "chapters").glob("*.md"), reverse=True):
+            name = path.stem.partition("-")[0]
+            if not name.isdecimal() or not 0 < int(name) <= through:
+                continue
+            info = path.stat()
+            body, _ = _version(path, info.st_mtime_ns, info.st_size, info.st_ctime_ns)
+            where = body.find(query)
+            if where < 0:
+                continue
+            total += 1
+            if len(matches) < 30:
+                matches.append({"chapter": int(name), "title": path.stem.partition("-")[2],
+                                "count": body.count(query),
+                                "excerpt": body[max(0, where - 48):where + len(query) + 90]})
+    return {**result, "through": through, "last": last, "linked": len(linked), "people": people,
+            "matches": matches, "matched_chapters": total}

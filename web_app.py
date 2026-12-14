@@ -908,6 +908,13 @@ class AppHandler(BaseHTTPRequestHandler):
                 character = query.get("character", [""])[0]
                 self.send_json(character_story_service.get_character_stories(book_id, character))
                 return
+            if parsed.path == "/api/story-threads":
+                from novel_engine_v3.threads import library
+                query = parse_qs(parsed.query)
+                project = project_for(registered_book(query.get("book_id", [""])[0]))
+                through = query.get("through", [""])[0]
+                self.send_json(library(project, int(through) if through else None, query.get("q", [""])[0]))
+                return
             if parsed.path == "/api/chapter":
                 query = parse_qs(parsed.query)
                 book_id = query.get("book_id", [""])[0]
