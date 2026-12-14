@@ -1,6 +1,7 @@
 """Read-only, chapter-bounded evidence for planning and the workbench."""
 import hashlib
 import json
+import re
 from pathlib import Path
 
 from novel_reader_gate import chapter_narrative_text
@@ -71,3 +72,39 @@ def planning_notes(project, chapter):
         lines.append("以下只作查找线索，可能早已解决。逐章查证后再决定是否承接，禁止直接复活。")
         lines.extend(older[:5])
     return "\n".join(lines)
+
+def relevant_lessons(project, book_id, plan):
+    """Select book-local craft notes only; never mix them into prose facts."""
+    context = json.dumps([plan.get(k) for k in (
+        "immediate_goal", "central_choice", "central_conflict", "scene_plan", "reader_payoff"
+    )], ensure_ascii=False)
+    def pairs(text):
+        return {w[i:i + 2] for w in re.findall(r"[一-鿿]+", text) for i in range(len(w) - 1)
+                if not set(w[i:i + 2]) & set("的了在与和或把被是有于这那也而才让")}
+
+    terms = pairs(context)
+    rules = read_object(project / "feedback_learning.json").get("rules")
+    ranked = []
+    for rule in rules if isinstance(rules, list) else []:
+        if not isinstance(rule, dict) or rule.get("scope") != "book" or rule.get("book_id") != book_id:
+            continue
+        principle = rule.get("principle")
+        applies = rule.get("applies_when")
+        if not all(isinstance(x, str) and x.strip() for x in (principle, applies)):
+            continue
+        tags = rule.get("tags")
+        tags = [t for t in tags if isinstance(t, str) and len(t) >= 2] if isinstance(tags, list) else []
+        hits = sorted({t for t in tags if t in context})
+        shared = terms & pairs(applies + " " + " ".join(tags))
+        if len(shared) < 3 and not hits:
+            continue
+        ranked.append((len(shared) + 3 * len(hits), {
+            "principle": principle.strip()[:200], "when": applies[:150],
+            "avoid": str(rule.get("avoid") or "")[:150], "matches": (hits or sorted(shared))[:5],
+        }))
+    chosen = {}
+    for _, item in sorted(ranked, key=lambda pair: -pair[0]):
+        chosen.setdefault(item["principle"], item)
+        if len(chosen) == 3:
+            break
+    return list(chosen.values())

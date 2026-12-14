@@ -4,6 +4,7 @@ import math
 from collections import Counter
 from pathlib import Path
 
+from .local_edits import anchors
 from .story_memory import read_object, recall
 
 
@@ -52,14 +53,44 @@ def report(project, chapter, run, previous):
             "lesson_count": len(lessons), "lessons": lessons[-3:]}
 
 
+def replay(run):
+    """Check whether all citations could be located before each historical edit."""
+    comparable = eligible = 0
+    for path in run.glob("reader_review.before_repair.*.json"):
+        index = path.stem.split(".")[-1]
+        if not index.isdigit():
+            continue
+        n = int(index)
+        previous = run / ("deep_edit.result.md" if n == 1 else f"repair.{n-1}.result.md")
+        snapshot = run / f"candidate.before_repair.{n}.md"
+        source = snapshot if snapshot.is_file() else previous
+        if not source.is_file():
+            continue
+        text = source.read_text(encoding="utf-8-sig", errors="replace").strip()
+        if not text.startswith("# ") or len(text) < 900:
+            continue
+        comparable += 1
+        eligible += bool(anchors(text, read_object(path)))
+    return comparable, eligible
+
+
 def baseline(root: Path):
     books = read_object(root / "novel_engine_v3/system.json")["books"]
     for book_id, book in books.items():
         project = root / book["project"]
-        runs = [run_stats(p.parent) for p in (root / ".novel_runs_v3" / book_id).glob("*/manifest.json")
-                if read_object(p).get("book_id") == book_id and not read_object(p).get("original_chapter")]
+        runs = []
+        comparable = eligible = 0
+        for path in (root / ".novel_runs_v3" / book_id).glob("*/manifest.json"):
+            manifest = read_object(path)
+            if manifest.get("book_id") != book_id or manifest.get("original_chapter"):
+                continue
+            runs.append(run_stats(path.parent))
+            total, hits = replay(path.parent)
+            comparable += total
+            eligible += hits
         reviewed = [r for r in runs if r["reviewed"]]
         yield {"book": book_id, "files": len(list(project.glob("chapters/*.md"))),
+               "comparable": comparable, "local_eligible": eligible,
                "runs": len(runs), "reviewed_runs": len(reviewed),
                "repair_attempts": sum(r["attempts"] for r in reviewed),
                "repaired_runs": sum(r["attempts"] > 0 for r in reviewed),

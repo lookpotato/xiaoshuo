@@ -13,7 +13,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from novel_engine_v3.story_memory import planning_notes
+from novel_engine_v3.story_memory import planning_notes, relevant_lessons
 from novel_stage_pipeline import director_prompt, plan_path, load_config
 
 
@@ -167,6 +167,7 @@ class AuthorEngine:
 
 你不是提示词执行器。你要像一个长期写中国故事的作者，先理解这一章的人为什么此刻来到这里、各自还要过自己的生活、彼此有什么说不出口的顾虑，再决定这章怎样发生。
 
+先读 `{run / "scene_lessons.json"}` 中按场景词匹配的本书经验。只在适用条件吻合时参考，核对误用边界；不得把经验当作剧情事实或台词模板。
 先读取本章简要写作依据 `{run / 'prose_brief.md'}` 与人物私线 `{thread_dir}`；再读取这些资料：
 {source_list}
 
@@ -269,6 +270,8 @@ class AuthorEngine:
         """Give the prose call a small factual boundary without planning prose."""
         manifest = _json(run / "manifest.json")
         plan = _json(plan_path(self.root, Path(manifest["project"]), manifest["chapter"]))
+        lessons = relevant_lessons(Path(manifest["project"]), manifest.get("book_id"), plan)
+        (run / "scene_lessons.json").write_text(json.dumps(lessons, ensure_ascii=False, indent=2), encoding="utf-8")
         facts = [f"# 第 {manifest['chapter']} 章简要写作依据",
                  "以下只确定故事方向与事实边界，不要求逐项写进正文或对白。"]
         for key, label in (

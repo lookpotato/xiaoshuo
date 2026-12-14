@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from novel_engine_v3.story_memory import chapter_memory, planning_notes
+from novel_engine_v3.story_memory import chapter_memory, planning_notes, relevant_lessons
 from novel_reader_gate import narrative_sha256
 
 
@@ -40,3 +40,14 @@ class StoryMemoryTests(unittest.TestCase):
     def test_ambiguous_chapter(self):
         (self.root / "chapters/0001-other.md").write_text("other")
         self.assertFalse(chapter_memory(self.root, 1)["ending"])
+
+    def test_lesson_scope_match_and_deduplication(self):
+        rule = {"scope": "book", "book_id": "one", "principle": "核实位置",
+                "tags": ["断口"], "applies_when": "辨认旧梯", "avoid": "不替人物下结论"}
+        rules = [rule, rule, {**rule, "book_id": "other", "principle": "他书"},
+                 {**rule, "scope": "author", "principle": "作者通用"}]
+        (self.root / "feedback_learning.json").write_text(json.dumps({"rules": rules}))
+        self.assertFalse(relevant_lessons(self.root, "one", {"central_choice": "开门"}))
+        found = relevant_lessons(self.root, "one", {"immediate_goal": "查看断口"})
+        self.assertEqual([row["principle"] for row in found], ["核实位置"])
+        self.assertEqual(found[0]["avoid"], rule["avoid"])
