@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
+import Guide from "./components/Guide";
 import SettingsWorkspace from "./components/SettingsWorkspace";
 import ReaderFeedbackWorkspace from "./components/ReaderFeedbackWorkspace";
 import HumanDraftWorkspace from "./components/HumanDraftWorkspace";
@@ -321,6 +322,7 @@ export default function App() {
       <header className="mast"><div><h1>{page==="workbench"?book.title:pages[page][0]}</h1>
         <p>{page!=="workbench" && book.title+"　"}已完成 {book.last_completed_chapter} 章{total>0 && "　·　"+total.toLocaleString()+" 字"}{page==="chapters" && "　·　"+(book.last_uploaded_chapter?"已上传至第 "+book.last_uploaded_chapter+" 章":"尚无上传记录")}</p></div>
         <div>{active && <button className="link live" onClick={()=>navigate("tasks")}>任务运行中</button>}
+        <Guide/>
         <button type="button" title="刷新状态" aria-label="刷新状态" className="refresh" onClick={()=>{loadOverview(true);bump(n=>n+1)}}>↻</button></div>
       </header>
       {tabs && <nav className="subnav" aria-label="页面分类">{tabs.map(([id,label])=><button key={id} aria-current={view===id?"page":undefined} onClick={()=>navigate(id)}>{label}</button>)}</nav>}

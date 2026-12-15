@@ -1,4 +1,5 @@
 import Changes from "./Changes";
+import Guide from "./Guide";
 import { useState, useEffect, useRef } from "react";
 import { api } from "../api";
 
@@ -145,9 +146,9 @@ export default function Compose({ reloadVersion, book, version, active, onStart,
         {outline?.note && <div className="plan-hint"><p>{showOutline ? outline.note : outline.note.length>90 ? teaser : outline.note}</p>
           {outline.note.length>90 && <button className="link" aria-expanded={showOutline} onClick={()=>toggleOutline(!showOutline)}>{showOutline?"收起大纲":"展开本章大纲"}</button>}</div>}
         {book.notes_for_next_chapter && <details className="story-note"><summary>上章留下的线索</summary><p>{book.notes_for_next_chapter}</p></details>}
-        <label className="write-label">本章想怎么写？<textarea maxLength={2000} rows="3" value={request} placeholder="选填。写下希望发生的事，或让人物沿着上一章继续。"
+        <label className="write-label">本章想怎么写？（选填）<textarea maxLength={2000} rows="3" value={request} placeholder="可以留空。比如：让主角听见敲门声，先别开门，结尾再揭晓是谁。"
           onChange={e=>{setRequest(e.target.value);sessionStorage.setItem("request/"+key,e.target.value)}}/></label>
-        <footer><span>先看构思，确认后再写正文</span><button className="solid" disabled={version<18} onClick={()=>start("prepare")}>开始构思 <b>→</b></button></footer>
+        <footer><span>这一步只生成剧情安排，你改好后再写正文。 <Guide label="看填写示例"/></span><button className="solid" disabled={version<18} onClick={()=>start("prepare")}>开始构思 <b>→</b></button></footer>
       </> : preview && !editing ? <>
         {preview.previous && <Changes before={preview.previous} after={preview.content}>
           <button className="link" disabled={!!advice.trim()} onClick={()=>start("restore")}>恢复上一稿并重新审读</button>

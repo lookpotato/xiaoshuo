@@ -1,0 +1,26 @@
+.guide-link{white-space:nowrap;text-decoration:underline;text-underline-offset:4px}
+.guide{width:min(850px,94vw);height:min(680px,90dvh);padding:0;border:0;border-radius:16px;background:var(--panel);color:var(--ink);overflow:hidden}
+.guide[open]{display:flex;flex-direction:column}
+.guide::backdrop{background:#18281f70}
+.guide header{display:flex;justify-content:space-between;align-items:center;padding:14px 24px;border-bottom:1px solid var(--line)}
+.guide h2{margin:0;font-size:18px}
+.guide-body{display:grid;grid-template-columns:182px minmax(0,1fr);min-height:0;flex:1}
+.guide nav,.guide article{overflow:auto;overscroll-behavior:contain}
+.guide nav{background:var(--paper);padding:18px 12px}
+.guide nav button{width:100%;text-align:left;padding:12px;border:0;background:none;color:inherit;border-radius:7px;font-size:14px}
+.guide nav button:hover{background:var(--line)}
+.guide nav button[aria-current]{background:#dce6dc;color:var(--green);font-weight:bold}
+.guide article{padding:26px 32px;font-size:15px;line-height:1.85}
+.guide h3{margin:0;font-size:21px}
+.guide h4{margin:22px 0 0;color:var(--green);font-size:16px}
+.guide p,.guide ol{margin:10px 0}
+.guide ol{padding-left:1.4em}
+.guide li+li{margin-top:8px}
+.guide blockquote{margin:14px 0;padding:12px 16px;background:#f6f2e9;border-left:3px solid var(--red);border-radius:0 8px 8px 0}
+@media(max-width:650px){
+  .guide header{padding:10px 16px}
+  .guide-body{display:flex;flex-direction:column}
+  .guide nav{display:flex;flex-wrap:wrap;flex-shrink:0;max-height:30dvh;padding:6px}
+  .guide nav button{width:auto;padding:8px;font-size:13px}
+  .guide article{padding:16px}
+}

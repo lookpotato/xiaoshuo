@@ -83,7 +83,20 @@ def exercise(page, url):
     page.set_default_timeout(8000)
     page.goto(url)
     page.locator(".compose textarea").fill("从敲门写起")
+    guide = page.get_by_role("dialog", name="小说工作台使用指南")
+    button("使用指南").click()
+    guide.get_by_text("本章想怎么写？", exact=True).wait_for()
     layout()
+    for topic in guide.get_by_role("navigation").get_by_role("button").all():
+        topic.click()
+        assert guide.locator("article").inner_text()
+        assert guide.evaluate("d => [d, ...d.querySelectorAll('nav,article')].every(e => e.scrollWidth <= e.clientWidth)")
+    page.keyboard.press("Escape")
+    button("看填写示例").click()
+    guide.get_by_text("本章想怎么写？", exact=True).wait_for()
+    guide.get_by_role("button", name="关闭").click()
+    assert page.locator(".compose textarea").input_value() == "从敲门写起"
+    assert not calls
     button("章节").click()
     page.get_by_label("搜索章号或标题").fill("街口")
     assert page.locator(".shelf-row").count() == 1
