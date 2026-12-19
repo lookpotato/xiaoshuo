@@ -413,8 +413,19 @@ def sync_overview_context(root: Path, project: Path, run: Path, chapter: int,
         context = (f"先读取 `{run / 'approved_overview.md'}` 和刚同步的章节合同。"
                    if stage == "characters" else
                    f"先读取 `{run / 'approved_overview.md'}` 和更新后的简要写作依据 `{run / 'prose_brief.md'}`。")
+        source = run / f"{stage}.prompt.md"
+        if source.exists():
+            task = _read(source)
+        elif stage == "characters":
+            task = _read(run / "characters.md")
+        else:
+            # Older runs overwrote the original prompt with the generated text.
+            goal = ("根据本章人物私线重写作者房间，说明人物动机、现场行动和视角边界"
+                    if stage == "author_room" else
+                    f"根据 {run / 'author_room.md'} 和本章人物私线重写场景粗稿，只写400—800汉字小说正文，明确对白归属")
+            task = f"{goal}。写入 {run / (stage + '.md')}。"
         refreshed.write_text(
-            _read(run / f"{stage}.md") + "\n\n" + context
+            task + "\n\n" + context
             + "按确认总览重新建立本章材料，覆盖旧版本；旧稿已删除的情节与承诺不得沿用。"
             + "人物名单与私线须服从修改后的实际出场安排。\n", encoding="utf-8",
         )

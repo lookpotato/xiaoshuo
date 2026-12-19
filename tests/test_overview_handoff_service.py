@@ -326,6 +326,8 @@ class OverviewHandoffTests(unittest.TestCase):
             service.sync_overview_context(self.root, self.project, self.run, 3, revision, meta)
         write_brief.assert_called_once_with(self.run)
         self.assertEqual(stages, ["overview_sync.md", "characters.overview.md", "author_room.overview.md", "scene_seed.overview.md"])
+        for stage in ("author_room", "scene_seed"):
+            self.assertIn(str(self.run / f"{stage}.md"), (self.run / f"{stage}.overview.md").read_text(encoding="utf8"))
         self.assertEqual(meta["context_revision"], revision)
         self.assertFalse(service.workspace(self.root, "book", 3)["plan_stale"])
         self.assertEqual(len(list(self.run.glob("overview-characters-*/0003/旧邻楼观察者.md"))), 1)

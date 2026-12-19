@@ -45,7 +45,7 @@ def analyze(run, path, execute):
             "区分作者明说的理由和你的推断。检查读者能否看懂、人物动机和口吻、"
             "视角与因果、场景动作、节奏和情绪兑现，只谈实际变化。"
             "只返回JSON对象，字段 problem 问题、reason 为什么这样改、principle 下次怎么写、"
-            "applies_when 适用条件、avoid 误用边界、evidence 改后正文中能证明变化、原稿没有的逐字短句（仅删除可选删改处上下文），"
+            "applies_when 适用条件、avoid 误用边界、evidence 只摘录改后正文中一处连续、原稿没有的逐字短句，禁止拼接多处引文（仅删除可选删改处上下文），"
             "每项为1至300字字符串。scope 只能为 单次、本书、偏好、通用 之一。"
             "若未落实或仅调整具体剧情，标为单次。\n" +
             json.dumps({k: record[k] for k in ("instruction", "before", "after")}, ensure_ascii=False),
@@ -54,9 +54,16 @@ def analyze(run, path, execute):
         execute(prompt, output, run, read_only=True)
         result = read(output)
         if (not isinstance(result, dict) or result.get("scope") not in ("单次", "本书", "偏好", "通用")
-                or any(not isinstance(result.get(k), str) or not 1 <= len(result[k].strip()) <= 300 for k in FIELDS)
-                or result["evidence"] not in record["after"]):
+                or any(not isinstance(result.get(k), str) or not 1 <= len(result[k].strip()) <= 300 for k in FIELDS)):
             raise ValueError("总结缺少有效依据")
+        evidence = result["evidence"].strip()
+        if evidence not in record["after"]:
+            # Some replies quote separate paragraphs, one per line.
+            quotes = [line.strip() for line in evidence.splitlines() if line.strip()]
+            if not all(line in record["after"] for line in quotes):
+                raise ValueError("总结引文与改后正文不符")
+            evidence = max(quotes, key=lambda line: (line not in record["before"], len(line)))
+        result["evidence"] = evidence
         if result["evidence"] in record["before"]:
             result["scope"] = "单次"
         record.update(status="ready", note={k: result[k] for k in (*FIELDS, "scope")})

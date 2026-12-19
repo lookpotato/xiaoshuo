@@ -132,6 +132,8 @@ class AuthorEngine:
         prompts = self._prompts(project, book, manifest, sources, recent, run)
         for name, text in prompts.items():
             (run / f"{name}.md").write_text(text, encoding="utf-8")
+            if name in ("author_room", "scene_seed"):
+                (run / f"{name}.prompt.md").write_text(text, encoding="utf-8")
         return run
 
     def _prompts(

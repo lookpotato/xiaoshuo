@@ -50,6 +50,17 @@ class DeepEditAcceptanceTests(unittest.TestCase):
             self.assertEqual(command[command.index("--model") + 1], "gpt-6.3-astra")
             self.assertIn('model_reasoning_effort="medium"', command)
 
+    def test_usage_limit_shows_reset_time(self):
+        with tempfile.TemporaryDirectory() as directory, patch("novel_v3.shutil.which", return_value="codex"), \
+                patch("novel_v3.subprocess.run") as process, patch("novel_v3.sys.stderr"):
+            root = Path(directory)
+            prompt = root / "scene_seed.overview.md"
+            prompt.write_text("test", encoding="utf8")
+            process.return_value.returncode = 1
+            process.return_value.stderr = "ERROR: You’ve hit your usage limit. Please try again at 3:43 PM."
+            with self.assertRaisesRegex(V3ValidationError, "额度.*3:43 PM"):
+                execute(prompt, root / "output.md", root)
+
     def test_scene_seed_must_be_prose_before_expansion(self):
         with tempfile.TemporaryDirectory() as directory:
             run = Path(directory)

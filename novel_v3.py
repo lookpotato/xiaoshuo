@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from datetime import datetime
@@ -219,13 +220,21 @@ def execute(prompt: Path, output: Path, run_dir: Path, *, capture_candidate: boo
                  "--output-last-message", str(output), "-"],
                 cwd=isolated_cwd,
                 input=prompt.read_text(encoding="utf-8"),
+                stderr=subprocess.PIPE,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
             )
         finally:
             shutil.rmtree(isolated_cwd, ignore_errors=True)
+        stderr = result.stderr if isinstance(result.stderr, str) else ""
+        if stderr:
+            sys.stderr.write(stderr)
         if result.returncode:
+            if re.search(r"(?im)^ERROR: .*?(?:hit your usage limit|usage_limit_reached)", stderr):
+                reset = re.search(r"try again at (\d{1,2}:\d{2} [AP]M)", stderr, re.I)
+                when = f"（{reset[1]} 后）" if reset else ""
+                raise V3ValidationError(f"{prompt.name}：Codex 使用额度已用完，请在额度恢复后重试{when}")
             raise V3ValidationError(f"阶段失败：{prompt.name}，退出码 {result.returncode}")
         if capture_candidate:
             candidate = run_dir / "candidate.md"

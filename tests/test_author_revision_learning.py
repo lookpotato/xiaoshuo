@@ -52,6 +52,15 @@ class LearningTest(unittest.TestCase):
         edit["note"]["scope"] = "单次"
         self.assertEqual(self.save(1, [edit])["count"], 0)
 
+    def test_separate_quotes_must_all_be_verbatim(self):
+        self.text = "她很紧张。\n她攥皱了取件单。"
+        after = "她很紧张。\n\n门开了。\n她攥皱了取件单。"
+        edit = self.edit(1, after)
+        self.assertEqual(edit["note"]["evidence"], "她攥皱了取件单。")
+        self.assertEqual(edit["note"]["scope"], "偏好")
+        self.text += "\n不存在的句子。"
+        self.assertEqual(self.edit(2, after)["status"], "failed")
+
     def test_ten_distinct_chapters_and_book_local_retrieval(self):
         for n in range(1, 10):
             self.assertEqual(self.save(n, [self.edit(n), self.edit(n)])["count"], n)
