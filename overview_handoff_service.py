@@ -11,6 +11,7 @@ from datetime import datetime
 from difflib import SequenceMatcher
 from pathlib import Path
 
+import author_revision_learning as craft
 from novel_engine_v3 import AuthorEngine, V3ValidationError
 from novel_engine_v3.archive_io import replace_bytes
 from novel_engine_v3.continuity import validate_characters, validate_timeline_head, validate_viewpoint_contract
@@ -495,7 +496,7 @@ def preview_data(run, meta, revision):
     if preview_digest(run) != digest:
         return None
     prior = _read(run / "previous_preview.md")
-    return {"content": text, "digest": digest,
+    return {"content": text, "digest": digest, "edits": meta.get("active_edits", []),
             "previous": prior if _hash(prior) == meta.get("previous_preview_hash") else ""}
 
 
@@ -525,6 +526,8 @@ def expand(root: Path, book_id: str, chapter: int, revision: str, *, preview=Fal
     if len(overview.strip()) < 50:
         raise ValueError("请先完成写前总览")
     changing = instruction or redraft or restore
+    if meta.get("candidate_revision") != revision:
+        meta["active_edits"] = []
     if changing:
         check_preview(run, meta, revision, digest)
         if instruction and not 1 <= len(instruction.strip()) <= 2000:
@@ -535,6 +538,11 @@ def expand(root: Path, book_id: str, chapter: int, revision: str, *, preview=Fal
                 raise ValueError("找不到匹配的上一稿")
         backup = Path(tempfile.mkdtemp(prefix="before-revision-", dir=run))
         (backup / "candidate.md").write_bytes((run / "candidate.md").read_bytes())
+        old_edits = meta.get("active_edits", [])
+        restored_edits = meta.get("previous_edits", [])
+        meta["previous_edits"] = old_edits
+        if redraft:
+            meta["active_edits"] = []
         meta["backup_name"] = backup.name
         meta["backup_revision"] = revision
     elif meta.get("backup_revision") != revision:
@@ -565,8 +573,10 @@ def expand(root: Path, book_id: str, chapter: int, revision: str, *, preview=Fal
         if restore:
             _progress(run, meta, "正在恢复上一稿并重新核验")
             replace_bytes(run / "candidate.md", previous.encode("utf8"))
+            meta["active_edits"] = restored_edits
         elif instruction:
             _progress(run, meta, "正在按意见修改正文")
+            record = craft.begin(project, chapter, revision, instruction, _read(backup / "candidate.md"))
             prompt = run / "author_revision.md"
             prompt.write_text(
                 f"读取 {run / 'candidate.md'} 和 {run / 'approved_overview.md'}。"
@@ -575,6 +585,12 @@ def expand(root: Path, book_id: str, chapter: int, revision: str, *, preview=Fal
                 + json.dumps(instruction, ensure_ascii=False)
                 + "\n不要修改文件，最终仅输出完整 Markdown 正文，从 # 标题 开始。", encoding="utf8")
             execute(prompt, run / "author_revision.result.md", run, capture_candidate=True)
+            pending = craft.capture(record, _read(run / "candidate.md"))
+            meta["active_edits"] = [*old_edits, pending]
+            _progress(run, meta, "正在对照原稿与修改意见，提炼本次写作经验")
+            note = craft.analyze(run, record, execute)
+            meta["active_edits"] = [*old_edits, note]
+            _write_meta(run, meta)
         elif resume_candidate and not redraft:
             print(f"复用第 {chapter:04d} 章候选稿，重新审读后归档。", flush=True)
         else:
@@ -619,6 +635,15 @@ def finish_archive(project, run, chapter, revision, meta, prior_hook, archived):
                               "invalidated": [str(p.relative_to(superseded)) for p in superseded.rglob("*") if p.is_file()] if superseded.exists() else [],
                               "change_summary": meta.get("change_summary"), "plan_change_summary": meta.get("plan_change_summary"),
                               "understanding": meta.get("understanding")}
+    edits = meta.get("active_edits", [])
+    if edits or (project / "author_revisions" / "pending.json").exists():
+        try:
+            _progress(run, meta, "核对已采纳的修改并整理本书经验")
+            batch = craft.consolidate(project, run, chapter, edits, _read(archived), execute)
+        except Exception as exc:
+            batch = {"error": str(exc)[:250]}
+        meta["result_summary"]["craft"] = batch
+        meta["result_summary"]["edits"] = edits
     meta["learning"] = {"status": "running"}
     meta["result_summary"]["learning"] = meta["learning"]
     _write_meta(run, meta)

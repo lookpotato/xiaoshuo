@@ -47,7 +47,7 @@ class DeepEditAcceptanceTests(unittest.TestCase):
                 execute(prompt, root / "output.md", root)
             self.assertEqual(run.call_args.args[0][0], str(cli))
             command = run.call_args.args[0]
-            self.assertEqual(command[command.index("--model") + 1], "gpt-6.1-sol")
+            self.assertEqual(command[command.index("--model") + 1], "gpt-6.3-astra")
             self.assertIn('model_reasoning_effort="medium"', command)
 
     def test_scene_seed_must_be_prose_before_expansion(self):

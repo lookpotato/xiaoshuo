@@ -75,8 +75,12 @@ def planning_notes(project, chapter):
 
 def lesson_catalog(project, book_id):
     rules = read_object(project / "feedback_learning.json").get("rules")
+    rules = rules if isinstance(rules, list) else []
+    learned = read_object(project / "author_craft.json").get("rules")
+    if isinstance(learned, list):
+        rules = rules + learned
     catalog = {}
-    for rule in rules if isinstance(rules, list) else []:
+    for rule in rules:
         if not isinstance(rule, dict) or rule.get("scope") != "book" or rule.get("book_id") != book_id:
             continue
         principle, applies = rule.get("principle"), rule.get("applies_when")

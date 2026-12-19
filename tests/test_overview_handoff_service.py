@@ -96,16 +96,20 @@ class OverviewHandoffTests(unittest.TestCase):
             original = service.workspace(*args)["preview"]
             service.expand(*args, rev, preview=True, instruction="修改开头", digest=original["digest"])
             changed = service.workspace(*args)["preview"]
+            self.assertEqual(changed["edits"][0]["instruction"], "修改开头")
+            self.assertEqual(changed["edits"][0]["status"], "failed")
             self.assertEqual(changed["previous"], "第一版")
             self.assertEqual(changed["content"], "第二版")
             with self.assertRaisesRegex(ValueError, "已变化"):
                 service.expand(*args, rev, preview=True, redraft=True, digest=original["digest"])
             service.expand(*args, rev, preview=True, restore=True, digest=changed["digest"])
             restored = service.workspace(*args)["preview"]
+            self.assertEqual(restored["edits"], [])
             self.assertEqual(restored["content"], "第一版")
             self.assertEqual(restored["previous"], "第二版")
             service.expand(*args, rev, preview=True, redraft=True, digest=restored["digest"])
             latest = service.workspace(*args)["preview"]
+            self.assertEqual(latest["edits"], [])
             self.assertEqual(latest["content"], "重新生成")
             (self.run / "previous_preview.md").write_text("changed")
             with self.assertRaisesRegex(ValueError, "上一稿"):

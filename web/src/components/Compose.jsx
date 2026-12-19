@@ -9,6 +9,24 @@ const post = (path, body) => api("/api/overview-handoff/" + path, {
 
 const tasks = {prepare:"正在构思", preview:"正在生成正文", adjust:"正在修改正文", confirm:"正在归档",redraft:"正在重新生成正文",restore:"正在重新核验上一稿"};
 
+function EditNotes({ edits, batch }) {
+  if (!edits?.length && !batch) return null;
+  return <details className="story-note">
+    <summary>{batch ? "上章作者经验" : "本稿修改总结"} · {edits?.length || 0} 次修改{batch?.error || edits?.some(e=>e.error) ? " · 有待重试项" : ""}</summary>
+    {edits?.map(({id,instruction,note,error})=><section key={id}>
+      <p><strong>你的意见</strong>　{instruction}</p>
+      {note ? <><p>{note.problem}　{note.reason}</p>
+        <blockquote>{note.evidence}</blockquote>
+        <p><strong>{note.scope} · {note.principle}</strong></p>
+        <p>适用于{note.applies_when}。{note.avoid}</p></> :
+        <p role="alert">总结失败，已保留原稿和意见。{!batch && "归档时会重试。"}{error}</p>}
+    </section>)}
+    {batch?.error ? <p role="alert">复盘失败，已保留改稿记录。{batch.error}</p> : batch &&
+      <p>上章保留 {batch.accepted} 条候选经验。{batch.reviewed ? `已复盘 ${batch.reviewed} 章，新增 ${batch.added.length} 条本书规则。` : `已积累 ${batch.count} / ${batch.target} 章。`}</p>}
+    {batch?.added?.map(r=><p key={r.principle}>{r.principle}　{r.applies_when}　{r.avoid}（第 {r.chapters.join("、")} 章）</p>)}
+  </details>;
+}
+
 export default function Compose({ reloadVersion, book, version, active, onStart, onCancel, onTools, onNotice, refresh }) {
   const chapter = book.next_chapter_number;
   const outline = book.next_outline;
@@ -138,6 +156,7 @@ export default function Compose({ reloadVersion, book, version, active, onStart,
       <p>{(drafting || job) && workspace?.status==="expanding" ? workspace.progress?.stage : "任务在后台运行，可离开本页。"}</p></div>
       {task && <button className="link" onClick={()=>onCancel(task)}>停止任务</button>}</div>}
     {!locked && workspace && <>
+      <EditNotes edits={workspace.last_report?.edits} batch={workspace.last_report?.craft}/>
       {earlier!=null && <details className="story-note"><summary>构思版本已更新 · 查看本页未保存的旧文字</summary>
         <p>{earlier}</p><button className="link" onClick={()=>setEarlier(null)}>关闭对照</button></details>}
       {workspace.plan_stale ? <div className="warning">写前资料已变化，请重新构思。<button className="link" onClick={()=>start("prepare")}>重新准备</button></div> :
@@ -154,6 +173,7 @@ export default function Compose({ reloadVersion, book, version, active, onStart,
           <button className="link" disabled={!!advice.trim()} onClick={()=>start("restore")}>恢复上一稿并重新审读</button>
         </Changes>}
         <div className="paper" ref={reading} onMouseUp={selectText} onTouchEnd={selectText} onKeyUp={selectText}>{preview.content.split(/\r?\n/).filter(s=>s.trim()).map((s,i)=>i?<p key={i}>{s}</p>:<h3 key={i}>{s.replace(/^#\s*/,"")}</h3>)}</div>
+        <EditNotes edits={preview.edits}/>
         <div className="revision-box">
         {quote && <blockquote>{quote} <button className="link" onClick={()=>setQuote("")}>取消选段</button></blockquote>}
         <textarea aria-label="修改意见" rows="2" value={advice} maxLength={1100} placeholder="可以选中一段正文，再告诉我怎么改。" onChange={e=>setAdvice(e.target.value)}/>

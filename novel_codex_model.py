@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-MODEL = "gpt-6.1-sol"
+MODEL = "gpt-6.3-astra"
 REASONING_EFFORT = "medium"
 MODEL_OPTIONS = (
+    {"id": MODEL, "label": "GPT-6.3 Astra"},
     {"id": "gpt-6-sol", "label": "GPT-6 Sol"},
     {"id": "gpt-6.1-sol", "label": "GPT-6.1 Sol"},
     {"id": "gpt-6-astra", "label": "GPT-6 Astra"},
