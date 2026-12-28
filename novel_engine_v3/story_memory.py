@@ -73,6 +73,38 @@ def planning_notes(project, chapter):
         lines.extend(older[:5])
     return "\n".join(lines)
 
+def speaker_revision_chapters(project: Path, chapter: int) -> list[int]:
+    """Find repeated attribution edits before the ten-chapter craft review."""
+    matches = []
+    for number in range(max(1, chapter - 10), chapter):
+        folder = project / "author_revisions" / f"{number:04d}"
+        if not folder.is_dir():
+            continue
+        files = list((project / "chapters").glob(f"{number:04d}-*.md"))
+        if len(files) != 1:
+            continue
+        try:
+            body = chapter_narrative_text(files[0])
+        except (OSError, UnicodeError):
+            continue
+        for path in folder.glob("*.json"):
+            record = read_object(path)
+            note = record.get("note")
+            if (record.get("status") != "ready" or record.get("chapter") != number
+                    or not isinstance(note, dict) or note.get("scope") not in ("偏好", "本书")):
+                continue
+            evidence = note.get("evidence")
+            problem = note.get("problem")
+            if not isinstance(evidence, str) or not evidence.strip() or evidence not in body:
+                continue
+            if (isinstance(problem, str)
+                    and re.search(r"说话人|说话者|发言者|谁在[说问答]|(?:对白|台词|对话)归属", problem)
+                    and re.search(r"混淆|不清|不明|难辨|分不清|没有标|没有说话|猜|推算|歧义|无法辨认", problem)):
+                matches.append(number)
+                break
+    return matches
+
+
 def lesson_catalog(project, book_id):
     rules = read_object(project / "feedback_learning.json").get("rules")
     rules = rules if isinstance(rules, list) else []

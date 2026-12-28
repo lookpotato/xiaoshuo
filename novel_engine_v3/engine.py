@@ -20,7 +20,7 @@ from novel_engine_v3.agency import (
 from novel_engine_v3.lesson_review import LESSON_GUIDE, paused_keys
 from novel_engine_v3.rhythm import READER_GUIDE, planning_summary
 from novel_engine_v3.threads import brief, timeline, EVENT_CONTRACT
-from novel_engine_v3.story_memory import planning_notes, relevant_lessons
+from novel_engine_v3.story_memory import planning_notes, relevant_lessons, speaker_revision_chapters
 from novel_stage_pipeline import director_prompt, plan_path, load_config
 
 
@@ -295,6 +295,14 @@ handoff_facts 只记能由原句证实的已完成结果（completed）和明确
                        if line.startswith("以下片段在第")]
             if phrases:
                 edit += "\n近期正文中的重复片段，先判断是否承担新的信息或情绪变化再决定保留。\n" + "\n".join(phrases)
+        revisions = speaker_revision_chapters(project, number)
+        if len(revisions) >= 2:
+            # Keep private revision notes and old dialogue out of the model context.
+            chapters = "、".join(map(str, revisions))
+            cue = f"\n本书第{chapters}章曾因对白归属不清改稿。"
+            draft += cue + "连续问答或第三人插话时，在容易认错人的换人处，先用称谓或现场已有的动作带出台词。归属清楚的短答保留原节奏。\n"
+            edit += cue + "遮住后文逐句读，检查读者听到台词时能否认出谁在说、问的是谁。只修需要回读的地方，别逐句加“某某说”或硬塞动作。\n"
+            reader += "\n连续对白中，若要回读才能分清谁在说话，请引用发生歧义的原句并指出可能的两个说话人。不要仅因缺少提示语判错。\n"
         reader += READER_GUIDE
         director += DIRECTOR_GUIDE
         characters += CHARACTER_GUIDE
