@@ -129,12 +129,27 @@ def validate_review(run: Path, chapter: int) -> None:
         raise V3ValidationError(f"第 {chapter} 章审查后正文发生变化，须重新审查")
 
 
+def read_cited_report(path: Path) -> dict:
+    """Match JSON citations to the universal newlines used by Path.read_text."""
+    report = _object(path)
+    for key in ("start_quote", "end_quote"):
+        if isinstance(report.get(key), str):
+            report[key] = report[key].replace("\r\n", "\n")
+    for field in ("events", "story_events", "handoff_facts", "lesson_review"):
+        items = report.get(field)
+        if isinstance(items, list):
+            for item in items:
+                if isinstance(item, dict) and isinstance(item.get("quote"), str):
+                    item["quote"] = item["quote"].replace("\r\n", "\n")
+    return report
+
+
 def validate_chronology(run: Path, project: Path, chapter: int) -> dict | None:
     state_path = project / "timeline_state.json"
     if not state_path.is_file():
         return None
     before = _object(state_path)
-    after = _object(run / "chronology.json")
+    after = read_cited_report(run / "chronology.json")
     if after.get("chapter") != chapter:
         raise V3ValidationError("时间线章号没有接上上一章")
     _validate_clock(after, before, chapter)

@@ -28,7 +28,7 @@ from novel_reader_gate import narrative_sha256
 from chapter_titles import duplicate_title_message, duplicate_title_paths
 import novel_codex_model
 from novel_engine_v3.continuity import (
-    stamp_candidate, validate_characters, validate_director, validate_timeline_head,
+    read_cited_report, stamp_candidate, validate_characters, validate_director, validate_timeline_head,
     validate_unified_run, validate_viewpoint_contract,
 )
 
@@ -139,7 +139,7 @@ def save_chapter_review(run: Path, project: Path, chapter: int, final_path: Path
     if not reader_path.is_file() or not continuity_path.is_file():
         raise V3ValidationError(f"第 {chapter} 章归档前缺少成稿审读记录")
     reader = json.loads(reader_path.read_text(encoding="utf-8-sig"))
-    continuity = json.loads(continuity_path.read_text(encoding="utf-8-sig"))
+    continuity = read_cited_report(continuity_path)
     review = {
         "schema_version": 1,
         "chapter_number": chapter,
@@ -309,7 +309,7 @@ def _archive_locked(run: Path, project: Path, chapter: int, *, dry_run=False) ->
         raise V3ValidationError(duplicate_title_message(chapter, title, duplicates))
     delta_path = run / "state_delta.json"
     if manifest_path.is_file():
-        delta = json.loads((run / "continuity_review.json").read_text(encoding="utf-8-sig"))
+        delta = read_cited_report(run / "continuity_review.json")
     else:
         delta = json.loads(delta_path.read_text(encoding="utf-8-sig")) if delta_path.is_file() else {}
     if manifest_path.is_file():

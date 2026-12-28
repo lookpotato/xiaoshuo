@@ -69,6 +69,29 @@ class UnifiedContinuityTests(unittest.TestCase):
         })
         self.assertEqual(json.loads((self.project / "timeline_state.json").read_text())["floor"], 10)
 
+    def test_multiline_story_and_handoff_evidence(self):
+        from novel_engine_v3.continuity import read_cited_report
+        path = self.run / "continuity_review.json"
+        fields = ("story_events", "handoff_facts", "lesson_review")
+        path.write_text(json.dumps({key: [{"quote": "第一行。\r\n\r\n第二行。"}]
+                                    for key in fields}), encoding="utf8")
+        report = read_cited_report(path)
+        for key in fields:
+            self.assertEqual(report[key][0]["quote"], "第一行。\n\n第二行。")
+
+    def test_crlf_citations_still_require_exact_text(self):
+        self.write_clock()
+        path = self.run / "chronology.json"
+        data = json.loads(path.read_text(encoding="utf8"))
+        quote = "第五天早晨，她出门。\r\n23:47，十一楼出现了。"
+        data["start_quote"] = data["end_quote"] = data["events"][0]["quote"] = quote
+        path.write_text(json.dumps(data), encoding="utf8")
+        self.assertEqual(validate_chronology(self.run, self.project, 10)["floor"], 11)
+        data["start_quote"] = quote.replace("出门", "回家")
+        path.write_text(json.dumps(data), encoding="utf8")
+        with self.assertRaisesRegex(V3ValidationError, "start_quote"):
+            validate_chronology(self.run, self.project, 10)
+
     def test_chronology_rejects_missing_floor_and_mismatched_plan(self):
         self.write_clock()
         path = self.run / "chronology.json"
