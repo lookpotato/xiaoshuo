@@ -21,6 +21,11 @@ def opportunities(data, chapter):
     """Only the last event can propose a next step. Old suggestions expire."""
     cards = []
     contacts = defaultdict(list)
+    recent = defaultdict(list)
+    for arc in data.get("arcs", []):
+        if arc and arc[-1]["chapter"] < chapter:
+            for person in arc[-1]["people"]:
+                recent[person].append(arc[-1])
     for arc in data.get("arcs", []):
         if not arc:
             continue
@@ -31,8 +36,17 @@ def opportunities(data, chapter):
         card = {**action, "thread": latest["thread"], "chapter": latest["chapter"],
                 "observed": latest["change"], "quote": latest["quote"],
                 "gap": chapter - latest["chapter"]}
+        # Another thread can change the actor's options without closing this one.
+        related = [e for e in recent[action["actor"]] if e["thread"] != latest["thread"]
+                   and (e["chapter"] > latest["chapter"] or
+                        (e["chapter"] == latest["chapter"] and e["status"] == "兑现"))]
+        if related:
+            newer = max(related, key=lambda e: e["chapter"])
+            card["cross_check"] = {k: newer[k] for k in ("chapter", "thread", "change")}
         cards.append(card)
-        contacts[card["contact"]].append(card)
+        if not related:
+            contacts[card["contact"]].append(card)
+    cards.sort(key=lambda card: card["gap"])
     meetings = []
     for contact, rows in contacts.items():
         actors = list(dict.fromkeys(r["actor"] for r in rows))
@@ -56,9 +70,13 @@ def agency_brief(board):
         if card["actor"] in people:
             continue
         people.add(card["actor"])
-        lines.append(f"- {card['actor']}｜第{card['chapter']}章《{card['thread']}》原句「{card['quote'][:100]}」"
-                     f"\n  想要：{card['goal']}。仍需核实：{card['unknown']}。"
-                     f"\n  假设：{card['next']}。若发生，消息可通过：{card['route']}。")
+        lines.append(f"- {card['actor']}｜第{card['chapter']}章《{card['thread']}》{card['observed']}"
+                     f" 原句「{card['quote'][:100]}」")
+        if check := card.get("cross_check"):
+            lines.append(f"  先核对第{check['chapter']}章《{check['thread']}》：{check['change']}"
+                         " 判断原打算是否还成立，不推定本人已知。")
+        lines.append(f"  想要：{card['goal']}｜仍需核实：{card['unknown']}"
+                     f"\n  假设：{card['next']}｜消息边界：{card['route']}")
         if len(people) >= 6:
             break
     return "\n".join(lines)

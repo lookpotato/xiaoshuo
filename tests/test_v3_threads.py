@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from novel_engine_v3.threads import check_events, current, timeline, brief, library
+from novel_engine_v3.threads import check_events, current, timeline, brief, library, cast_memory
 from novel_reader_gate import narrative_sha256
 from novel_v3 import V3ValidationError, archive_chapter
 
@@ -36,6 +36,30 @@ class ThreadTests(unittest.TestCase):
         self.assertEqual(current(timeline(self.p, 20))["原片"]["chapter"], 9)
         self.assertNotIn("拍摄年份", brief(timeline(self.p, 21), 21))
         self.assertIn("拍摄年份", brief(timeline(self.p, 22), 22))
+
+    def test_cast_memory_distinguishes_involvement_from_later_outcome(self):
+        plan = {"character_drives": [{"name": "弟弟"}, {"name": "阿兰（姐姐）"}]}
+        data = timeline(self.p, 22)
+        data["arcs"][0][2].update(people=["弟弟"], change="弟弟已核实年份")
+        data["arcs"][0][3]["change"] = "未来的变化"
+        text = cast_memory(data, plan, 21)
+        self.assertIn("第9章涉及阿兰", text)
+        self.assertIn("不能自动算作阿兰已知", text)
+        self.assertIn("弟弟已核实年份", text)
+        self.assertNotIn("未来的变化", text)
+        self.assertNotIn("原片", cast_memory(data, {}, 21))
+        self.assertIn("近期已兑现", brief(timeline(self.p, 21), 21))
+        self.assertNotIn("近期已兑现", brief(timeline(self.p, 22), 22))
+
+    def test_cast_memory_limits_and_deduplicates_threads(self):
+        plan = {"character_drives": [{"name": "阿兰"}, {"name": "弟弟"}]}
+        arcs = [[dict(self.event, chapter=i, thread=f"旧事{i}")] for i in range(1, 11)]
+        arcs.append([dict(self.event, chapter=1, thread="另一条线", people=["弟弟"])])
+        arcs.append([dict(self.event, chapter=12, thread="共同", people=["弟弟", "阿兰"])])
+        text = cast_memory({"arcs": arcs}, plan, 13)
+        self.assertEqual(text.count("《共同》"), 1)
+        self.assertIn("另一条线", text)
+        self.assertNotIn("《旧事1》", text)
 
     def test_stale_first_event_invalidates_orphan_updates(self):
         (self.p / "chapters/0001-abc.md").write_text(self.body + "修改", encoding="utf8")

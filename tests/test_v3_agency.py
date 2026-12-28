@@ -11,6 +11,26 @@ def event(actor, chapter=1, status="埋下", contact="陈姐"):
 
 
 class AgencyTests(unittest.TestCase):
+    def test_other_thread_requires_rechecking_before_suggesting_a_meeting(self):
+        old = event("甲")
+        change = dict(event("甲", 3, "兑现"), thread="换岗", change="已调去夜班")
+        future = dict(event("乙", 5), thread="未来", change="后文")
+        board = opportunities({"arcs": [[old], [event("乙")], [change], [future]]}, 4)
+        self.assertEqual(board["meetings"], [])
+        self.assertEqual(len(board["cards"]), 2)
+        self.assertIn("已调去夜班", agency_brief(board))
+        self.assertNotIn("后文", agency_brief(board))
+        self.assertNotIn("cross_check", board["cards"][1])
+
+    def test_same_chapter_resolution_and_newest_choice(self):
+        newer = dict(event("甲", 8), thread="借住", change="还没说住多久")
+        closed = dict(event("甲", 8, "兑现"), thread="开门", change="门已经打开")
+        board = opportunities({"arcs": [[event("甲")], [newer], [closed]]}, 9)
+        text = agency_brief(board)
+        self.assertIn("门已经打开", text)
+        self.assertIn("还没说住多久", text)
+        self.assertEqual(text.count("假设："), 1)
+
     def test_no_automatic_inference_or_orphaned_suggestions(self):
         first = event("唐曼")
         resolved = event("唐曼", 2, "兑现")

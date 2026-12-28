@@ -19,7 +19,7 @@ from novel_engine_v3.agency import (
 )
 from novel_engine_v3.lesson_review import LESSON_GUIDE, paused_keys
 from novel_engine_v3.rhythm import READER_GUIDE, planning_summary
-from novel_engine_v3.threads import brief, timeline, EVENT_CONTRACT
+from novel_engine_v3.threads import brief, cast_memory, timeline, EVENT_CONTRACT
 from novel_engine_v3.story_memory import planning_notes, relevant_lessons, speaker_revision_chapters
 from novel_stage_pipeline import director_prompt, plan_path, load_config
 
@@ -171,6 +171,7 @@ class AuthorEngine:
 {recent_list}
 
 {recall}
+读 `{run / 'cast_memory.md'}`，对照人物最后一次参与和事情最新进展。若两者不同，找出传话、亲见或仍不知情的依据。
 遇到关键决定，交代这个人凭什么知道、哪一步只有别人能办、等不到答复时他自己能先做什么。让信息传递有具体来源，允许人物误判；互相矛盾的证词分别保留，不能替人物读大纲。
 再读 `shared/parallel_character_pipeline.md`。检索本书 `character_threads/` 中每位出场人物最近一次私线，区分人物知道的事实与读者知道的事实。
 为本章全部有戏份人物创建 `{thread_dir}`，写 `00-cast.md`、每人独立的 `序号-人物名.md` 和 `interaction_map.md`。名单使用 `## 角色名单`，每人一行 `- 人物名：本章身份与目标`。
@@ -191,6 +192,7 @@ class AuthorEngine:
 
 先读 `{run / "scene_lessons.json"}` 中按场景词匹配的本书经验。只在适用条件吻合时参考，核对误用边界；不得把经验当作剧情事实或台词模板。
 先读取本章简要写作依据 `{run / 'prose_brief.md'}` 与人物私线 `{thread_dir}`；再读取这些资料：
+- `{run / 'cast_memory.md'}`，核对人物行动有没有用到尚未传给他的消息。
 {source_list}
 
 最近正文：
@@ -316,6 +318,9 @@ handoff_facts 只记能由原句证实的已完成结果（completed）和明确
         manifest = _json(run / "manifest.json")
         plan = _json(plan_path(self.root, Path(manifest["project"]), manifest["chapter"]))
         book_id = manifest.get("book_id", "")
+        index = run / "story_arcs.json"
+        memory = cast_memory(_json(index) if index.exists() else {}, plan, manifest["chapter"])
+        (run / "cast_memory.md").write_text(memory + "\n", encoding="utf-8")
         lessons = relevant_lessons(Path(manifest["project"]), book_id, plan,
                                    paused=paused_keys(self.root, book_id))
         (run / "scene_lessons.json").write_text(json.dumps(lessons, ensure_ascii=False, indent=2), encoding="utf-8")
